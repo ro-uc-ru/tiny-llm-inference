@@ -86,6 +86,19 @@ add_executable(tiny_llm_cli apps/tiny_llm.cpp)
 set_target_properties(tiny_llm_cli PROPERTIES OUTPUT_NAME tiny_llm)
 target_link_libraries(tiny_llm_cli PRIVATE tiny_llm tiny_llm_warnings)
 
+# --- The benchmark bench --------------------------------------------------------------------
+
+# The bench kernels (triad, and the matmul versions of later steps) are a small library of
+# their own, so that both the bench program and the tests can link them. Their headers are
+# included as "bench/kernels.hpp", hence the repository root as include directory.
+add_library(tiny_llm_bench_kernels bench/kernels.cpp)
+target_include_directories(tiny_llm_bench_kernels PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(tiny_llm_bench_kernels PUBLIC tiny_llm PRIVATE tiny_llm_warnings)
+
+# Measure only with the release preset: under debug-asan it would measure the sanitizers.
+add_executable(tiny_llm_bench bench/main.cpp bench/harness.cpp)
+target_link_libraries(tiny_llm_bench PRIVATE tiny_llm_bench_kernels tiny_llm_warnings)
+
 # --- Tests --------------------------------------------------------------------------------
 
 if(ENGINE_BUILD_TESTS)
@@ -115,10 +128,11 @@ if(ENGINE_BUILD_TESTS)
         tests/transformer_test.cpp
         tests/sampler_test.cpp
         tests/tokenizer_test.cpp
-        tests/options_test.cpp)
+        tests/options_test.cpp
+        tests/bench_kernels_test.cpp)
 
     # gtest_main provides main(); the test files only hold TEST(...) blocks.
-    target_link_libraries(tiny_llm_tests PRIVATE tiny_llm tiny_llm_warnings GTest::gtest_main)
+    target_link_libraries(tiny_llm_tests PRIVATE tiny_llm tiny_llm_bench_kernels tiny_llm_warnings GTest::gtest_main)
 
     # Asks the test binary for its list of tests after building it, so ctest sees each
     # TEST(...) as a separate test instead of one big executable.
