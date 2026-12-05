@@ -2,6 +2,7 @@
 #include <bench/kernels.hpp>
 #include <cstddef>
 #include <cstdio>
+#include <functional>
 #include <print>
 #include <string_view>
 #include <vector>
@@ -80,10 +81,50 @@ int run_dead_loop() {
     std::println("unused: {:.3f} ms", unused_seconds * 1e3);
     return 0;
 }
+
+/**
+ * @brief Times one FMA chain and prints its mean time and its GFLOP/s.
+ *
+ * @param name The name printed in front of the result.
+ * @param chain The chain to time: any function that takes an iteration count and returns a float.
+ * @param accumulator_count How many independent accumulators the chain has, to count the FLOP.
+ */
+void report_fma_chain(std::string_view name, const std::function<float(std::size_t)>& chain,
+                      std::size_t accumulator_count) {
+    constexpr std::size_t iteration_count = 200000000;
+    constexpr std::size_t repetitions = 10;
+
+    float result = 0.0F;
+    const double seconds =
+        tiny_llm::bench::mean_seconds([&] { result = chain(iteration_count); }, repetitions);
+
+    // 2 FLOP (a multiply and an add) per FMA, one FMA per accumulator and iteration.
+    const double flop = 2.0 * static_cast<double>(iteration_count) *
+                        static_cast<double>(accumulator_count);
+    const double gigaflop_per_second = flop / (seconds * 1e9);
+
+    // Printing the result is what keeps the compiler from deleting the chain.
+    std::println("{}: {:.4f} s, {:.2f} GFLOP/s (result = {})", name, seconds, gigaflop_per_second,
+                 result);
+}
+
+/**
+ * @brief Measures the compute ceiling: the FMA chains with 1, 2, 4, 8 and 16 accumulators.
+ *
+ * @return Always 0.
+ */
+int run_fma_chains() {
+    report_fma_chain("fma_chain_1", tiny_llm::bench::fma_chain_1, 1);
+    report_fma_chain("fma_chain_2", tiny_llm::bench::fma_chain_2, 2);
+    report_fma_chain("fma_chain_4", tiny_llm::bench::fma_chain_4, 4);
+    report_fma_chain("fma_chain_8", tiny_llm::bench::fma_chain_8, 8);
+    report_fma_chain("fma_chain_16", tiny_llm::bench::fma_chain_16, 16);
+    return 0;
+}
 } // namespace
 
 /**
- * @brief Runs the benchmark named on the command line: `triad` or `dead-loop`.
+ * @brief Runs the benchmark named on the command line: `triad`, `dead-loop` or `fma`.
  *
  * @param argument_count The number of command-line arguments, program name included.
  * @param arguments The arguments, as C passes them.
@@ -99,8 +140,11 @@ int main(int argument_count, char* arguments[]) {
         if (command == "dead-loop") {
             return run_dead_loop();
         }
+        if (command == "fma") {
+            return run_fma_chains();
+        }
     }
 
-    std::println(stderr, "usage: tiny_llm_bench triad|dead-loop");
+    std::println(stderr, "usage: tiny_llm_bench triad|dead-loop|fma");
     return 1;
 }

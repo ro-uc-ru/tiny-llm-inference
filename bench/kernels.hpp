@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <span>
 
 namespace tiny_llm::bench {
@@ -17,5 +18,48 @@ namespace tiny_llm::bench {
  */
 void triad(std::span<float> output, std::span<const float> first, std::span<const float> second,
            float scale);
+
+/**
+ * @brief Runs `iteration_count` dependent FMAs on one accumulator, in registers only.
+ *
+ * Each iteration does accumulator = accumulator * factor + addend: one FMA, 2 FLOP. Every FMA
+ * waits for the one before, so the time measures the FMA latency.
+ *
+ * @param iteration_count How many FMAs the chain runs.
+ * @return The final accumulator, so that the compiler cannot delete the loop.
+ */
+[[nodiscard]] float fma_chain_1(std::size_t iteration_count);
+
+/**
+ * @brief The same as fma_chain_1 with 2 independent accumulators, summed at the end.
+ *
+ * @param iteration_count How many FMAs each accumulator runs.
+ * @return The sum of the final accumulators.
+ */
+[[nodiscard]] float fma_chain_2(std::size_t iteration_count);
+
+/**
+ * @brief The same as fma_chain_1 with 4 independent accumulators, summed at the end.
+ *
+ * @param iteration_count How many FMAs each accumulator runs.
+ * @return The sum of the final accumulators.
+ */
+[[nodiscard]] float fma_chain_4(std::size_t iteration_count);
+
+/**
+ * @brief The same as fma_chain_1 with 8 independent accumulators, summed at the end.
+ *
+ * @param iteration_count How many FMAs each accumulator runs.
+ * @return The sum of the final accumulators.
+ */
+[[nodiscard]] float fma_chain_8(std::size_t iteration_count);
+
+/**
+ * @brief The same as fma_chain_1 with 16 independent accumulators, summed at the end.
+ *
+ * @param iteration_count How many FMAs each accumulator runs.
+ * @return The sum of the final accumulators.
+ */
+[[nodiscard]] float fma_chain_16(std::size_t iteration_count);
 
 } // namespace tiny_llm::bench

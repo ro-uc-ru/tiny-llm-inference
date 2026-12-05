@@ -16,3 +16,5 @@ compile_commands.json
 # Editor settings are personal (VS Code, CMake Tools, CodeLLDB)
 .vscode/
 build-rel 
+# Python bytecode (bench/roofline.py)
+__pycache__/
