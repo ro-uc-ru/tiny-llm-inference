@@ -10,20 +10,30 @@ on:
 
 jobs:
   build-and-test:
-    # One copy of the job per compiler. The check names become
-    # "build-and-test (clang)" and "build-and-test (gcc)".
+    # One copy of the job per entry of the matrix. The check names become
+    # "build-and-test (clang)", "build-and-test (gcc)" and "build-and-test (gcc-arm)".
+    # The ruleset of main requires the first two by name: keep this `name:` as it is.
     name: build-and-test (${{ matrix.compiler }})
-    runs-on: ubuntu-24.04
+    # The machine comes from each entry: x86 for clang and gcc, ARM for gcc-arm.
+    runs-on: ${{ matrix.runner }}
     strategy:
       # Let both compilers finish: a failure in one should not hide what the other says.
       fail-fast: false
       matrix:
         include:
           - compiler: clang
+            runner: ubuntu-24.04
             c_compiler: clang-18
             cxx_compiler: clang++-18
           # gcc 14, not the image default 13: libstdc++ ships <print> from gcc 14 on.
           - compiler: gcc
+            runner: ubuntu-24.04
+            c_compiler: gcc-14
+            cxx_compiler: g++-14
+          # gcc on ARM Linux, where __ARM_NEON is defined: the only job that compiles and
+          # runs the NEON code (the x86 jobs skip it, so they run 11 tests fewer).
+          - compiler: gcc-arm
+            runner: ubuntu-24.04-arm
             c_compiler: gcc-14
             cxx_compiler: g++-14
     env:
