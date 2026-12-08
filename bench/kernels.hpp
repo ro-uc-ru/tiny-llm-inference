@@ -1,5 +1,7 @@
 #pragma once
 
+#include <tiny_llm/tensor.hpp>
+
 #include <cstddef>
 #include <span>
 #include <vector>
@@ -103,5 +105,60 @@ void matmul_ikj(std::span<float> result, std::span<const float> left,
  * @return The `size * size` values, row after row.
  */
 [[nodiscard]] std::vector<float> pattern_matrix(std::size_t size, std::size_t period);
+
+// NEON exists only on ARM. The Linux CI runs on x86, where <arm_neon.h> does not exist, so
+// everything that uses it is compiled only when the compiler targets ARM.
+#if defined(__ARM_NEON)
+
+/**
+ * @brief Dot product of `left` and `right` with NEON, one accumulator of 4 lanes.
+ *
+ * The first contact with the intrinsics: 4 floats per FMA, but every FMA waits for the one
+ * before, the same chain as fma_chain_1. The last `size % 4` elements, the tail, are added
+ * one by one. The two spans must have the same size (checked).
+ *
+ * @param left The first vector.
+ * @param right The second vector.
+ * @return The sum of left[index] * right[index].
+ */
+[[nodiscard]] float dot_neon_1(std::span<const float> left, std::span<const float> right);
+
+/**
+ * @brief Dot product with NEON, 4 independent accumulators of 4 lanes: 16 floats per turn.
+ *
+ * The accumulators are added together at the end, then their lanes; the last `size % 16`
+ * elements are added one by one. The two spans must have the same size (checked).
+ *
+ * @param left The first vector.
+ * @param right The second vector.
+ * @return The sum of left[index] * right[index], in a different order than a plain loop.
+ */
+[[nodiscard]] float dot_neon(std::span<const float> left, std::span<const float> right);
+
+/**
+ * @brief output[row] = dot_neon(weights.row(row), input), for every row of weights.
+ *
+ * The same contract as tiny_llm::matmul: output has weights.rows() values and input has
+ * weights.columns() (both checked).
+ *
+ * @param output Where the result is written, one value per row.
+ * @param weights The matrix, a view of rows × columns floats.
+ * @param input The vector, one value per column.
+ */
+void matmul_neon(std::span<float> output, const Tensor& weights, std::span<const float> input);
+
+/**
+ * @brief fma_chain_16 with NEON: 16 independent accumulators of 4 lanes, summed at the end.
+ *
+ * Every lane starts at its accumulator's number (1 to 16) and runs the same FMA as the scalar
+ * chains. Each iteration runs 16 vfmaq_f32: 16 × 4 FMA, 128 FLOP. It measures the compute
+ * ceiling of one core with NEON, the one the roofline draws.
+ *
+ * @param iteration_count How many vfmaq_f32 each accumulator runs.
+ * @return The sum of every lane of every accumulator.
+ */
+[[nodiscard]] float fma_chain_neon_16(std::size_t iteration_count);
+
+#endif // defined(__ARM_NEON)
 
 } // namespace tiny_llm::bench

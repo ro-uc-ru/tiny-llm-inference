@@ -113,7 +113,8 @@ void report_fma_chain(std::string_view name, const std::function<float(std::size
 }
 
 /**
- * @brief Measures the compute ceiling: the FMA chains with 1, 2, 4, 8 and 16 accumulators.
+ * @brief Measures the compute ceiling: the FMA chains with 1, 2, 4, 8 and 16 accumulators,
+ *        and, on ARM, the NEON chain with 16.
  *
  * @return Always 0.
  */
@@ -123,6 +124,10 @@ int run_fma_chains() {
     report_fma_chain("fma_chain_4", tiny_llm::bench::fma_chain_4, 4);
     report_fma_chain("fma_chain_8", tiny_llm::bench::fma_chain_8, 8);
     report_fma_chain("fma_chain_16", tiny_llm::bench::fma_chain_16, 16);
+#if defined(__ARM_NEON)
+    // 16 accumulators of 4 lanes: 64 FMA per iteration, so it counts as 64 accumulators.
+    report_fma_chain("fma_chain_neon_16", tiny_llm::bench::fma_chain_neon_16, 64);
+#endif
     return 0;
 }
 /** The type of every matmul version: (result, left, right, size). */
@@ -207,11 +212,54 @@ int run_matvec() {
                  size, seconds, gigaflop_per_second, output[7]);
     return 0;
 }
+#if defined(__ARM_NEON)
+/**
+ * @brief Times the matvec of run_matvec with the engine's matmul, dot_neon_1 and matmul_neon.
+ *
+ * The same 2048 × 2048 Tensor and input as `matvec`, so the lines can be compared with it.
+ *
+ * @return Always 0.
+ */
+int run_neon() {
+    constexpr std::size_t size = 2048;
+    constexpr std::size_t repetitions = 50;
+
+    const std::vector<float> weight_values = tiny_llm::bench::pattern_matrix(size, 17);
+    const tiny_llm::Tensor weights(weight_values, std::array<std::size_t, 2>{size, size});
+    const std::vector<float> input(size, 0.5F);
+    std::vector<float> output(size);
+
+    // One FMA, 2 FLOP, per weight, as in run_matvec.
+    const double flop = 2.0 * static_cast<double>(size) * static_cast<double>(size);
+    const auto report = [&](std::string_view name, double seconds) {
+        std::println("{:<14} {:.5f} s, {:.2f} GFLOP/s (output[7] = {})", name, seconds,
+                     flop / (seconds * 1e9), output[7]);
+    };
+
+    report("engine matmul", tiny_llm::bench::mean_seconds(
+                                [&] { tiny_llm::matmul(output, weights, input); }, repetitions));
+
+    // dot_neon_1 has no matmul of its own: the row loop is written here.
+    report("dot_neon_1", tiny_llm::bench::mean_seconds(
+                             [&] {
+                                 for (std::size_t row = 0; row < size; row++) {
+                                     output[row] =
+                                         tiny_llm::bench::dot_neon_1(weights.row(row), input);
+                                 }
+                             },
+                             repetitions));
+
+    report("matmul_neon", tiny_llm::bench::mean_seconds(
+                              [&] { tiny_llm::bench::matmul_neon(output, weights, input); },
+                              repetitions));
+    return 0;
+}
+#endif // defined(__ARM_NEON)
 } // namespace
 
 /**
- * @brief Runs the benchmark named on the command line: `triad`, `dead-loop`, `fma`, `matmul` or
- *        `matvec`.
+ * @brief Runs the benchmark named on the command line: `triad`, `dead-loop`, `fma`, `matmul`,
+ *        `matvec` or `neon` (ARM only).
  *
  * @param argument_count The number of command-line arguments, program name included.
  * @param arguments The arguments, as C passes them.
@@ -236,8 +284,13 @@ int main(int argument_count, char* arguments[]) {
         if (command == "matvec") {
             return run_matvec();
         }
+#if defined(__ARM_NEON)
+        if (command == "neon") {
+            return run_neon();
+        }
+#endif
     }
 
-    std::println(stderr, "usage: tiny_llm_bench triad|dead-loop|fma|matmul|matvec");
+    std::println(stderr, "usage: tiny_llm_bench triad|dead-loop|fma|matmul|matvec|neon");
     return 1;
 }

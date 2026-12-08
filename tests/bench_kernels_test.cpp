@@ -1,5 +1,9 @@
 #include <gtest/gtest.h>
 
+#include <tiny_llm/kernels.hpp>
+#include <tiny_llm/tensor.hpp>
+
+#include <array>
 #include <bench/kernels.hpp>
 #include <cmath>
 #include <span>
@@ -182,3 +186,118 @@ TEST(BenchKernels, MatmulIkjMatchesNaive) {
 }
 
 } // namespace
+
+#if defined(__ARM_NEON)
+/** @brief The toy example: 10 ones against 10 twos. Two groups of 4 give 16, the tail 4 more. */
+TEST(BenchKernels, DotNeon1ToyExample) {
+    const std::vector<float> left(10, 1.0F);
+    const std::vector<float> right(10, 2.0F);
+    EXPECT_NEAR(tiny_llm::bench::dot_neon_1(left, right), 20.0F, tolerance);
+}
+
+/** @brief Spans of different sizes are a bug in the caller: the check aborts. */
+TEST(BenchKernelsDeathTest, DotNeon1RejectsDifferentSizes) {
+    const std::vector<float> left(10, 1.0F);
+    const std::vector<float> right(9, 2.0F);
+    EXPECT_DEATH(static_cast<void>(tiny_llm::bench::dot_neon_1(left, right)), "left has 10 values");
+}
+
+// --- Step 5: dot_neon and matmul_neon. ---
+
+namespace {
+/**
+ * @brief `size` values that are not all equal, from a pattern of period `period`.
+ *
+ * value[index] = (index % period) / period - 0.5: signed and different for two periods, so a
+ * lane or an element added in the wrong place changes the result.
+ */
+std::vector<float> pattern_vector(std::size_t size, std::size_t period) {
+    std::vector<float> values(size);
+    for (std::size_t index = 0; index < size; index++) {
+        values[index] = static_cast<float>(index % period) / static_cast<float>(period) - 0.5F;
+    }
+    return values;
+}
+} // namespace
+
+/** @brief The toy example: 10 ones against 10 twos = 20. No turn of 16: all of it is tail. */
+TEST(BenchKernels, DotNeonToyExampleTen) {
+    const std::vector<float> left(10, 1.0F);
+    const std::vector<float> right(10, 2.0F);
+    EXPECT_NEAR(tiny_llm::bench::dot_neon(left, right), 20.0F, tolerance);
+}
+
+/** @brief 16 ones against 16 twos = 32: exactly one turn, empty tail. */
+TEST(BenchKernels, DotNeonSixteenHasNoTail) {
+    const std::vector<float> left(16, 1.0F);
+    const std::vector<float> right(16, 2.0F);
+    EXPECT_NEAR(tiny_llm::bench::dot_neon(left, right), 32.0F, tolerance);
+}
+
+/** @brief 17 ones against 17 twos = 34: one turn (32) and a tail of one element (2). */
+TEST(BenchKernels, DotNeonSeventeenHasTailOfOne) {
+    const std::vector<float> left(17, 1.0F);
+    const std::vector<float> right(17, 2.0F);
+    EXPECT_NEAR(tiny_llm::bench::dot_neon(left, right), 34.0F, tolerance);
+}
+
+/** @brief 2048 values against a scalar loop written here; the order changes, hence 1e-3. */
+TEST(BenchKernels, DotNeonMatchesScalarLoopAt2048) {
+    constexpr std::size_t size = 2048;
+    const std::vector<float> left = pattern_vector(size, 17);
+    const std::vector<float> right = pattern_vector(size, 13);
+
+    // The reference: a plain loop in double, so its own rounding does not count.
+    double reference = 0.0;
+    for (std::size_t index = 0; index < size; index++) {
+        reference += static_cast<double>(left[index]) * static_cast<double>(right[index]);
+    }
+
+    EXPECT_NEAR(tiny_llm::bench::dot_neon(left, right), reference, 1e-3);
+}
+
+/** @brief Spans of different sizes are a bug in the caller: the check aborts. */
+TEST(BenchKernelsDeathTest, DotNeonRejectsDifferentSizes) {
+    const std::vector<float> left(10, 1.0F);
+    const std::vector<float> right(9, 2.0F);
+    EXPECT_DEATH(static_cast<void>(tiny_llm::bench::dot_neon(left, right)), "left has 10 values");
+}
+
+/** @brief matmul_neon against the engine's tiny_llm::matmul on a 2 × 17 Tensor. */
+TEST(BenchKernels, MatmulNeonMatchesEngineMatmul) {
+    // 2 rows of 17: each row is one turn of 16 and a tail of 1.
+    const std::vector<float> weight_values = pattern_vector(2 * 17, 7);
+    const tiny_llm::Tensor weights{weight_values, {2, 17}};
+    const std::vector<float> input = pattern_vector(17, 5);
+
+    std::vector<float> engine_output(2);
+    std::vector<float> neon_output(2);
+    tiny_llm::matmul(engine_output, weights, input);
+    tiny_llm::bench::matmul_neon(neon_output, weights, input);
+
+    for (std::size_t row = 0; row < 2; row++) {
+        EXPECT_NEAR(neon_output[row], engine_output[row], tolerance) << "row " << row;
+    }
+}
+
+/** @brief An output of the wrong size is a bug in the caller: the check aborts. */
+TEST(BenchKernelsDeathTest, MatmulNeonRejectsWrongOutputSize) {
+    const std::vector<float> weight_values(2 * 17, 1.0F);
+    const tiny_llm::Tensor weights{weight_values, {2, 17}};
+    const std::vector<float> input(17, 1.0F);
+    std::vector<float> output(3);
+
+    EXPECT_DEATH(tiny_llm::bench::matmul_neon(output, weights, input),
+                 "output has 3 values, weights has 2 rows");
+}
+
+/** @brief No iteration: 4 lanes of 1 + 2 + ... + 16 = 136 each, 4 * 136 = 544. */
+TEST(BenchKernels, FmaChainNeon16ZeroIterationsReturnsSumOfStarts) {
+    EXPECT_NEAR(tiny_llm::bench::fma_chain_neon_16(0), 544.0F, tolerance);
+}
+
+/** @brief One iteration: each value v becomes 0.5 v + 0.25, so 4 * (68 + 16 * 0.25) = 288. */
+TEST(BenchKernels, FmaChainNeon16OneIterationByHand) {
+    EXPECT_NEAR(tiny_llm::bench::fma_chain_neon_16(1), 288.0F, tolerance);
+}
+#endif // defined(__ARM_NEON)
