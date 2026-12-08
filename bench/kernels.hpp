@@ -13,6 +13,8 @@ namespace tiny_llm::bench {
  *
  * Reads two floats and writes one per element: 12 bytes, the count used to turn the time
  * into GB/s. The three spans must have the same size (checked).
+ * The elements are split among OpenMP threads (OMP_NUM_THREADS); each thread writes its own
+ * block of `output`.
  *
  * @param output Where the result is written.
  * @param first The array that is added as is.
@@ -158,6 +160,19 @@ void matmul_neon(std::span<float> output, const Tensor& weights, std::span<const
  * @return The sum of every lane of every accumulator.
  */
 [[nodiscard]] float fma_chain_neon_16(std::size_t iteration_count);
+
+/**
+ * @brief matmul_neon with the rows split among OpenMP threads.
+ *
+ * Each row is computed by one thread, in the same order as matmul_neon, so the output is the
+ * same bit for bit whatever the thread count (OMP_NUM_THREADS). Same contract as matmul_neon
+ * (checked).
+ *
+ * @param output Where the result is written, one value per row.
+ * @param weights The matrix, a view of rows × columns floats.
+ * @param input The vector, one value per column.
+ */
+void matmul_parallel(std::span<float> output, const Tensor& weights, std::span<const float> input);
 
 #endif // defined(__ARM_NEON)
 

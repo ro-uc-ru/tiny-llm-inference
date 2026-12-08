@@ -32,7 +32,7 @@ void triad(std::span<float> output, std::span<const float> first, std::span<cons
     TINY_LLM_CHECK(output.size() == second.size(),
                    std::format("output with size {} must be the same size as second with size {}",
                                output.size(), second.size()));
-
+#pragma omp parallel for
     for (std::size_t value = 0; value < output.size(); value++) {
         output[value] = first[value] + scale * second[value];
     }
@@ -308,6 +308,22 @@ float fma_chain_neon_16(std::size_t iteration_count) {
         total += vaddvq_f32(value);
     }
     return total;
+}
+
+void matmul_parallel(std::span<float> output, const Tensor& weights, std::span<const float> input) {
+    // The same contract and messages as matmul_neon, checked before the parallel region.
+    TINY_LLM_CHECK(
+        output.size() == weights.rows(),
+        std::format("output has {} values, weights has {} rows", output.size(), weights.rows()));
+    TINY_LLM_CHECK(input.size() == weights.columns(),
+                   std::format("input has {} values, weights has {} columns", input.size(),
+                               weights.columns()));
+
+    // Each row is one dot_neon, written by one thread: no two threads touch the same output.
+#pragma omp parallel for
+    for (std::size_t row = 0; row < weights.rows(); row++) {
+        output[row] = dot_neon(weights.row(row), input);
+    }
 }
 
 #endif // defined(__ARM_NEON)

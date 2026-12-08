@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdio>
 #include <functional>
+#include <omp.h>
 #include <print>
 #include <span>
 #include <string_view>
@@ -43,7 +44,9 @@ int run_triad() {
     const double bytes = static_cast<double>(element_count) * 12.0;
     const double gigabytes_per_second = bytes / (seconds * 1e9);
 
-    std::println("triad: {:.4f} s, {:.1f} GB/s", seconds, gigabytes_per_second);
+    // OMP_NUM_THREADS sets the thread count; omp_get_max_threads() says which one was used.
+    std::println("triad ({} threads): {:.4f} s, {:.1f} GB/s", omp_get_max_threads(), seconds,
+                 gigabytes_per_second);
     return 0;
 }
 
@@ -255,12 +258,73 @@ int run_neon() {
                [&] { tiny_llm::bench::matmul_neon(output, weights, input); }, repetitions));
     return 0;
 }
+
+/**
+ * @brief Times matmul_neon and matmul_parallel on one weights shape and prints both.
+ *
+ * The weights are a constant 0.01, so the values are easy to check; equality of the two
+ * outputs is what matters here, and matmul_parallel must match matmul_neon bit for bit.
+ *
+ * @param rows The rows of the weights.
+ * @param columns The columns of the weights, and the size of the input.
+ * @return 0, or 1 if the two kernels disagree.
+ */
+int report_threads(std::size_t rows, std::size_t columns) {
+    constexpr std::size_t repetitions = 50;
+
+    // The vector owns the values; the Tensor is only a view of them, so it is built after.
+    const std::vector<float> weight_values(rows * columns, 0.01F);
+    const tiny_llm::Tensor weights(weight_values, std::array<std::size_t, 2>{rows, columns});
+    const std::vector<float> input(columns, 0.5F);
+    std::vector<float> neon_output(rows);
+    std::vector<float> parallel_output(rows);
+
+    const double neon_seconds = tiny_llm::bench::mean_seconds(
+        [&] { tiny_llm::bench::matmul_neon(neon_output, weights, input); }, repetitions);
+    const double parallel_seconds = tiny_llm::bench::mean_seconds(
+        [&] { tiny_llm::bench::matmul_parallel(parallel_output, weights, input); }, repetitions);
+
+    // Same rows, same order of the sums: any difference is a bug, not rounding.
+    for (std::size_t row = 0; row < rows; row++) {
+        if (parallel_output[row] != neon_output[row]) {
+            std::println(stderr, "threads: row {} differs: matmul_neon {}, matmul_parallel {}", row,
+                         neon_output[row], parallel_output[row]);
+            return 1;
+        }
+    }
+
+    // One FMA, 2 FLOP, and 4 bytes read per weight.
+    const double weight_count = static_cast<double>(rows) * static_cast<double>(columns);
+    const double weight_megabytes = weight_count * 4.0 / 1e6;
+    std::println("{} x {} ({:.0f} MB): matmul_neon {:.2f} GFLOP/s, matmul_parallel {:.2f} GFLOP/s, "
+                 "{:.1f} GB/s",
+                 rows, columns, weight_megabytes, 2.0 * weight_count / (neon_seconds * 1e9),
+                 2.0 * weight_count / (parallel_seconds * 1e9),
+                 4.0 * weight_count / (parallel_seconds * 1e9));
+    return 0;
+}
+
+/**
+ * @brief Times matmul_parallel against matmul_neon on 2048 × 2048 (16 MB: fits in the P cores'
+ *        L2) and on 5632 × 2048 (TinyLlama's w1, 46 MB: comes from memory).
+ *
+ * The thread count comes from OMP_NUM_THREADS.
+ *
+ * @return 0, or 1 if the two kernels disagree.
+ */
+int run_threads() {
+    std::println("threads: {}", omp_get_max_threads());
+    if (report_threads(2048, 2048) != 0) {
+        return 1;
+    }
+    return report_threads(5632, 2048);
+}
 #endif // defined(__ARM_NEON)
 } // namespace
 
 /**
  * @brief Runs the benchmark named on the command line: `triad`, `dead-loop`, `fma`, `matmul`,
- *        `matvec` or `neon` (ARM only).
+ *        `matvec`, or `neon` and `threads` (ARM only).
  *
  * @param argument_count The number of command-line arguments, program name included.
  * @param arguments The arguments, as C passes them.
@@ -289,9 +353,12 @@ int main(int argument_count, char* arguments[]) {
         if (command == "neon") {
             return run_neon();
         }
+        if (command == "threads") {
+            return run_threads();
+        }
 #endif
     }
 
-    std::println(stderr, "usage: tiny_llm_bench triad|dead-loop|fma|matmul|matvec|neon");
+    std::println(stderr, "usage: tiny_llm_bench triad|dead-loop|fma|matmul|matvec|neon|threads");
     return 1;
 }

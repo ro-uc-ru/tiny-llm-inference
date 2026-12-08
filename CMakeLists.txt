@@ -37,6 +37,20 @@ if(ENGINE_SANITIZE)
     add_link_options(-fsanitize=address,undefined)
 endif()
 
+# --- OpenMP -------------------------------------------------------------------------------
+
+# OpenMP splits loops among threads with `#pragma omp`. It is required everywhere, CI
+# included: without it gcc warns about every such pragma (-Wunknown-pragmas), which -Werror
+# turns into an error, and the threaded code would never run under the tests.
+#
+# Apple Clang understands OpenMP but has no runtime of its own: tell FindOpenMP where
+# Homebrew's libomp lives. On Linux the runtime is in the system paths (gcc brings libgomp;
+# clang needs the libomp-18-dev package).
+if(APPLE AND NOT DEFINED OpenMP_ROOT)
+    set(OpenMP_ROOT /opt/homebrew/opt/libomp)
+endif()
+find_package(OpenMP REQUIRED)
+
 # --- Warning policy -----------------------------------------------------------------------
 
 # An INTERFACE library has no sources: it only carries properties. Linking it gives a
@@ -93,11 +107,16 @@ target_link_libraries(tiny_llm_cli PRIVATE tiny_llm tiny_llm_warnings)
 # included as "bench/kernels.hpp", hence the repository root as include directory.
 add_library(tiny_llm_bench_kernels bench/kernels.cpp)
 target_include_directories(tiny_llm_bench_kernels PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(tiny_llm_bench_kernels PUBLIC tiny_llm PRIVATE tiny_llm_warnings)
+# OpenMP::OpenMP_CXX compiles nothing: it carries the flag that turns the pragmas on and the
+# runtime library. PRIVATE: how kernels.cpp is compiled is not part of its interface.
+target_link_libraries(tiny_llm_bench_kernels
+    PUBLIC tiny_llm
+    PRIVATE OpenMP::OpenMP_CXX tiny_llm_warnings)
 
 # Measure only with the release preset: under debug-asan it would measure the sanitizers.
+# The bench links OpenMP itself because main.cpp calls omp_get_max_threads().
 add_executable(tiny_llm_bench bench/main.cpp bench/harness.cpp)
-target_link_libraries(tiny_llm_bench PRIVATE tiny_llm_bench_kernels tiny_llm_warnings)
+target_link_libraries(tiny_llm_bench PRIVATE tiny_llm_bench_kernels OpenMP::OpenMP_CXX tiny_llm_warnings)
 
 # --- Tests --------------------------------------------------------------------------------
 

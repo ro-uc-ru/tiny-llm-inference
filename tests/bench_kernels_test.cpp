@@ -300,4 +300,52 @@ TEST(BenchKernels, FmaChainNeon16ZeroIterationsReturnsSumOfStarts) {
 TEST(BenchKernels, FmaChainNeon16OneIterationByHand) {
     EXPECT_NEAR(tiny_llm::bench::fma_chain_neon_16(1), 288.0F, tolerance);
 }
+
+/**
+ * @brief The toy of step 6: 10 rows of 17, so with 4 threads the split is 3, 3, 2, 2. Each row
+ *        is summed by one thread in matmul_neon's order: the outputs are equal, bit for bit.
+ */
+TEST(BenchKernels, MatmulParallelMatchesMatmulNeonOnTenRows) {
+    const std::vector<float> weight_values = pattern_vector(10 * 17, 7);
+    const tiny_llm::Tensor weights{weight_values, {10, 17}};
+    const std::vector<float> input = pattern_vector(17, 5);
+
+    std::vector<float> neon_output(10);
+    std::vector<float> parallel_output(10);
+    tiny_llm::bench::matmul_neon(neon_output, weights, input);
+    tiny_llm::bench::matmul_parallel(parallel_output, weights, input);
+
+    // EXPECT_EQ, not EXPECT_NEAR: same rows, same order of the sums, so the same bits.
+    for (std::size_t row = 0; row < 10; row++) {
+        EXPECT_EQ(parallel_output[row], neon_output[row]) << "row " << row;
+    }
+}
+
+/** @brief The size of the bench: 2048 × 2048, with the default thread count. */
+TEST(BenchKernels, MatmulParallelMatchesMatmulNeonAt2048) {
+    constexpr std::size_t size = 2048;
+    const std::vector<float> weight_values = pattern_vector(size * size, 17);
+    const tiny_llm::Tensor weights{weight_values, {size, size}};
+    const std::vector<float> input = pattern_vector(size, 13);
+
+    std::vector<float> neon_output(size);
+    std::vector<float> parallel_output(size);
+    tiny_llm::bench::matmul_neon(neon_output, weights, input);
+    tiny_llm::bench::matmul_parallel(parallel_output, weights, input);
+
+    for (std::size_t row = 0; row < size; row++) {
+        EXPECT_EQ(parallel_output[row], neon_output[row]) << "row " << row;
+    }
+}
+
+/** @brief An output of the wrong size is a bug in the caller: the check aborts. */
+TEST(BenchKernelsDeathTest, MatmulParallelRejectsWrongOutputSize) {
+    const std::vector<float> weight_values(2 * 17, 1.0F);
+    const tiny_llm::Tensor weights{weight_values, {2, 17}};
+    const std::vector<float> input(17, 1.0F);
+    std::vector<float> output(3);
+
+    EXPECT_DEATH(tiny_llm::bench::matmul_parallel(output, weights, input),
+                 "output has 3 values, weights has 2 rows");
+}
 #endif // defined(__ARM_NEON)
