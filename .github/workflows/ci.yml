@@ -46,6 +46,11 @@ jobs:
       - name: Install CMake 4.3
         run: pipx install "cmake==4.3.*"
 
+      # clang uses LLVM's OpenMP runtime, which Ubuntu ships apart; gcc brings its own (libgomp).
+      - name: Install the OpenMP runtime for clang
+        if: matrix.compiler == 'clang'
+        run: sudo apt-get install -y libomp-18-dev
+
       - name: Show tool versions
         run: |
           cmake --version
