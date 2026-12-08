@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
 
 #include <bench/kernels.hpp>
+#include <cmath>
+#include <span>
 #include <vector>
 
 namespace {
@@ -87,6 +89,96 @@ TEST(BenchKernels, FmaChainsConvergeToHalfTheirAccumulatorCount) {
     EXPECT_NEAR(tiny_llm::bench::fma_chain_2(1000), 1.0F, tolerance);
     EXPECT_NEAR(tiny_llm::bench::fma_chain_8(1000), 4.0F, tolerance);
     EXPECT_NEAR(tiny_llm::bench::fma_chain_16(1000), 8.0F, tolerance);
+}
+
+/**
+ * @brief EXPECT_NEAR on every element, with a tolerance that grows with the expected value.
+ *
+ * The tolerance is relative_tolerance * (|expected| + 1): the + 1 keeps it above zero when
+ * the expected value is zero. The sizes must match (ASSERT_EQ).
+ *
+ * @param expected The reference values.
+ * @param actual The values to check.
+ * @param relative_tolerance The admitted error per unit of the expected value.
+ */
+void expect_matrices_near(std::span<const float> expected, std::span<const float> actual,
+                          float relative_tolerance) {
+    ASSERT_EQ(actual.size(), expected.size());
+    for (std::size_t index = 0; index < expected.size(); index++) {
+        EXPECT_NEAR(actual[index], expected[index],
+                    relative_tolerance * (std::abs(expected[index]) + 1.0F))
+            << "at index " << index;
+    }
+}
+
+/** The toy example: [[1, 2], [3, 4]] and [[5, 6], [7, 8]], row after row. */
+const std::vector<float> toy_left{1.0F, 2.0F, 3.0F, 4.0F};
+/** The right matrix of the toy example. */
+const std::vector<float> toy_right{5.0F, 6.0F, 7.0F, 8.0F};
+/** Their product, worked out by hand: 1 * 5 + 2 * 7 = 19, and so on. */
+const std::vector<float> toy_product{19.0F, 22.0F, 43.0F, 50.0F};
+
+/** @brief The toy example by hand: [[1, 2], [3, 4]] · [[5, 6], [7, 8]] = [[19, 22], [43, 50]]. */
+TEST(BenchKernels, MatmulNaiveToyExample) {
+    std::vector<float> result(4);
+    tiny_llm::bench::matmul_naive(result, toy_left, toy_right, 2);
+    expect_matrices_near(toy_product, result, tolerance);
+}
+
+/** @brief The same toy example with the ikj order. */
+TEST(BenchKernels, MatmulIkjToyExample) {
+    std::vector<float> result(4);
+    tiny_llm::bench::matmul_ikj(result, toy_left, toy_right, 2);
+    expect_matrices_near(toy_product, result, tolerance);
+}
+
+/** @brief ikj sets result to zero first: a result full of 100 still gives the toy example. */
+TEST(BenchKernels, MatmulIkjOverwritesResult) {
+    // Whatever result held must not leak into the product, as happens when the bench calls
+    // the version twice in a row.
+    std::vector<float> result(4, 100.0F);
+    tiny_llm::bench::matmul_ikj(result, toy_left, toy_right, 2);
+    expect_matrices_near(toy_product, result, tolerance);
+}
+
+/** @brief A left of the wrong size is a bug in the caller: the check aborts. */
+TEST(BenchKernelsDeathTest, MatmulNaiveRejectsLeftOfWrongSize) {
+    const std::vector<float> short_left{1.0F, 2.0F, 3.0F};
+    std::vector<float> result(4);
+    EXPECT_DEATH(tiny_llm::bench::matmul_naive(result, short_left, toy_right, 2),
+                 "left has 3 values, a 2 x 2 matrix needs 4");
+}
+
+/** @brief The same check in ikj. */
+TEST(BenchKernelsDeathTest, MatmulIkjRejectsLeftOfWrongSize) {
+    const std::vector<float> short_left{1.0F, 2.0F, 3.0F};
+    std::vector<float> result(4);
+    EXPECT_DEATH(tiny_llm::bench::matmul_ikj(result, short_left, toy_right, 2),
+                 "left has 3 values, a 2 x 2 matrix needs 4");
+}
+
+/** @brief With size 2 and period 4: -0.5, -0.25, 0, 0.25. */
+TEST(BenchKernels, PatternMatrixByHand) {
+    const std::vector<float> expected{-0.5F, -0.25F, 0.0F, 0.25F};
+    expect_matrices_near(expected, tiny_llm::bench::pattern_matrix(2, 4), tolerance);
+}
+
+/** @brief ikj gives the same product as the naive version on 256 × 256 pattern matrices. */
+TEST(BenchKernels, MatmulIkjMatchesNaive) {
+    constexpr std::size_t size = 256;
+    // Relative: the values reach about ±20 at this size, and the order of the sums may change
+    // in later versions.
+    constexpr float relative_tolerance = 1e-4F;
+
+    const std::vector<float> left = tiny_llm::bench::pattern_matrix(size, 17);
+    const std::vector<float> right = tiny_llm::bench::pattern_matrix(size, 13);
+    std::vector<float> naive_result(size * size);
+    std::vector<float> ikj_result(size * size);
+
+    tiny_llm::bench::matmul_naive(naive_result, left, right, size);
+    tiny_llm::bench::matmul_ikj(ikj_result, left, right, size);
+
+    expect_matrices_near(naive_result, ikj_result, relative_tolerance);
 }
 
 } // namespace

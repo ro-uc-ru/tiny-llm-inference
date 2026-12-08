@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <span>
+#include <vector>
 
 namespace tiny_llm::bench {
 
@@ -61,5 +62,46 @@ void triad(std::span<float> output, std::span<const float> first, std::span<cons
  * @return The sum of the final accumulators.
  */
 [[nodiscard]] float fma_chain_16(std::size_t iteration_count);
+
+/**
+ * @brief result = left · right, loops in ijk order. The reference for every other version.
+ *
+ * Square matrices, row-major: element (row, column) is at `row * size + column`. Each
+ * result element is summed whole in the inner loop. The three spans must hold
+ * `size * size` floats (checked).
+ *
+ * @param result Where the product is written; whatever it held is overwritten.
+ * @param left The left matrix.
+ * @param right The right matrix.
+ * @param size The number of rows and columns of every matrix.
+ */
+void matmul_naive(std::span<float> result, std::span<const float> left,
+                  std::span<const float> right, std::size_t size);
+
+/**
+ * @brief The same product, loops in ikj order: the inner loop walks rows of right and result.
+ *
+ * Sets result to zero first, then accumulates left[row, inner] * row `inner` of right into
+ * row `row` of result. The three spans must hold `size * size` floats (checked).
+ *
+ * @param result Where the product is written; whatever it held is overwritten.
+ * @param left The left matrix.
+ * @param right The right matrix.
+ * @param size The number of rows and columns of every matrix.
+ */
+void matmul_ikj(std::span<float> result, std::span<const float> left,
+                std::span<const float> right, std::size_t size);
+
+/**
+ * @brief A size × size matrix with value[index] = (index % period) / period - 0.5.
+ *
+ * Deterministic inputs for the tests and the bench: signed, nonzero on average, and different
+ * for two different periods.
+ *
+ * @param size The number of rows and columns.
+ * @param period How many values the pattern takes before it repeats; at least 1.
+ * @return The `size * size` values, row after row.
+ */
+[[nodiscard]] std::vector<float> pattern_matrix(std::size_t size, std::size_t period);
 
 } // namespace tiny_llm::bench

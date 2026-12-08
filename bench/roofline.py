@@ -21,6 +21,14 @@ OPERATIONS: dict[str, float] = {
     "matmul N = 1024": 171.0,
 }
 
+# Name -> (arithmetic intensity in FLOP/byte, measured GFLOP/s), copied by hand from
+# `tiny_llm_bench matmul` and `tiny_llm_bench matvec` (8 Dec 2026, 1 core).
+MEASURED_POINTS: dict[str, tuple[float, float]] = {
+    "naive N = 1024": (170.7, 2.60),
+    "ikj N = 1024": (170.7, 32.67),
+    "engine matvec 2048 x 2048": (0.5, 4.38),
+}
+
 # Next to this script, whatever the directory it is run from.
 OUTPUT_PATH: Path = Path(__file__).parent / "roofline.png"
 
@@ -37,9 +45,11 @@ def plot_roofline(
     peak_gflop_per_second: float,
     bandwidth_gb_per_second: float,
     operations: dict[str, float],
+    measured_points: dict[str, tuple[float, float]],
     output_path: Path,
 ) -> None:
-    """Draws the roofline on log-log axes, the ridge point and each operation, and saves it."""
+    """Draws the roofline on log-log axes, the ridge point, each operation and each measured
+    point, and saves it."""
     # From 0.01 to 1000 FLOP/byte, evenly spaced on the log axis.
     intensities = np.logspace(-2, 3, 200)
     gflop_per_second = attainable_gflop_per_second(
@@ -72,6 +82,19 @@ def plot_roofline(
             ha="center",
         )
 
+    # Measured versions sit below the ceiling: the gap is what is left to win.
+    for name, (intensity, measured) in measured_points.items():
+        attainable = min(peak_gflop_per_second, intensity * bandwidth_gb_per_second)
+        percent_of_ceiling = 100.0 * measured / attainable
+        ax.scatter([intensity], [measured], marker="x", zorder=3)
+        ax.annotate(
+            f"{name}\n{measured:.1f} GFLOP/s ({percent_of_ceiling:.0f} %)",
+            (intensity, measured),
+            textcoords="offset points",
+            xytext=(0, -28),
+            ha="center",
+        )
+
     ax.set_xlabel("arithmetic intensity (FLOP/byte)")
     ax.set_ylabel("attainable GFLOP/s")
     ax.set_title("Roofline: 1 core, scalar FMA (Apple M4)")
@@ -90,6 +113,7 @@ def main() -> None:
         MEASURED_PEAK_GFLOP_PER_SECOND,
         MEASURED_BANDWIDTH_GB_PER_SECOND,
         OPERATIONS,
+        MEASURED_POINTS,
         OUTPUT_PATH,
     )
     print(f"roofline written to {OUTPUT_PATH}")
