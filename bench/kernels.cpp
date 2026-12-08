@@ -167,8 +167,8 @@ void matmul_naive(std::span<float> result, std::span<const float> left,
     }
 }
 
-void matmul_ikj(std::span<float> result, std::span<const float> left,
-                std::span<const float> right, std::size_t size) {
+void matmul_ikj(std::span<float> result, std::span<const float> left, std::span<const float> right,
+                std::size_t size) {
     check_square(result, "result", size);
     check_square(left, "left", size);
     check_square(right, "right", size);

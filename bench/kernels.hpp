@@ -91,8 +91,8 @@ void matmul_naive(std::span<float> result, std::span<const float> left,
  * @param right The right matrix.
  * @param size The number of rows and columns of every matrix.
  */
-void matmul_ikj(std::span<float> result, std::span<const float> left,
-                std::span<const float> right, std::size_t size);
+void matmul_ikj(std::span<float> result, std::span<const float> left, std::span<const float> right,
+                std::size_t size);
 
 /**
  * @brief A size × size matrix with value[index] = (index % period) / period - 0.5.

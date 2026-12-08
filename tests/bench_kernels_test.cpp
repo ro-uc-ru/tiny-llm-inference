@@ -1,7 +1,7 @@
-#include <gtest/gtest.h>
-
 #include <tiny_llm/kernels.hpp>
 #include <tiny_llm/tensor.hpp>
+
+#include <gtest/gtest.h>
 
 #include <array>
 #include <bench/kernels.hpp>

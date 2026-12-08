@@ -1,5 +1,8 @@
-#include <bench/harness.hpp>
+#include <tiny_llm/kernels.hpp>
+#include <tiny_llm/tensor.hpp>
+
 #include <array>
+#include <bench/harness.hpp>
 #include <bench/kernels.hpp>
 #include <cstddef>
 #include <cstdio>
@@ -7,8 +10,6 @@
 #include <print>
 #include <span>
 #include <string_view>
-#include <tiny_llm/kernels.hpp>
-#include <tiny_llm/tensor.hpp>
 #include <vector>
 
 namespace {
@@ -103,8 +104,8 @@ void report_fma_chain(std::string_view name, const std::function<float(std::size
         tiny_llm::bench::mean_seconds([&] { result = chain(iteration_count); }, repetitions);
 
     // 2 FLOP (a multiply and an add) per FMA, one FMA per accumulator and iteration.
-    const double flop = 2.0 * static_cast<double>(iteration_count) *
-                        static_cast<double>(accumulator_count);
+    const double flop =
+        2.0 * static_cast<double>(iteration_count) * static_cast<double>(accumulator_count);
     const double gigaflop_per_second = flop / (seconds * 1e9);
 
     // Printing the result is what keeps the compiler from deleting the chain.
@@ -208,8 +209,8 @@ int run_matvec() {
     const double gigaflop_per_second = flop / (seconds * 1e9);
 
     // Printing an output value keeps the compiler from deleting the measured work.
-    std::println("matvec {} x {}: {:.5f} s, {:.2f} GFLOP/s, I = 0.5 (output[7] = {})", size,
-                 size, seconds, gigaflop_per_second, output[7]);
+    std::println("matvec {} x {}: {:.5f} s, {:.2f} GFLOP/s, I = 0.5 (output[7] = {})", size, size,
+                 seconds, gigaflop_per_second, output[7]);
     return 0;
 }
 #if defined(__ARM_NEON)
@@ -249,9 +250,9 @@ int run_neon() {
                              },
                              repetitions));
 
-    report("matmul_neon", tiny_llm::bench::mean_seconds(
-                              [&] { tiny_llm::bench::matmul_neon(output, weights, input); },
-                              repetitions));
+    report("matmul_neon",
+           tiny_llm::bench::mean_seconds(
+               [&] { tiny_llm::bench::matmul_neon(output, weights, input); }, repetitions));
     return 0;
 }
 #endif // defined(__ARM_NEON)
