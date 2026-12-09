@@ -14,19 +14,19 @@ namespace tiny_llm {
  * map_weights. Almost all the memory is the two caches (75.5 MB of 75.7 MB in stories110M).
  */
 struct RunState {
-    std::vector<float> hidden;              /**< (embedding_size) the residual stream. */
-    std::vector<float> normalized;          /**< (embedding_size) hidden after RMSNorm. */
-    std::vector<float> query;               /**< (embedding_size) query of the current token. */
-    std::vector<float> attention_result;    /**< (embedding_size) attention, before Wo. */
-    std::vector<float> projection;          /**< (embedding_size) output of Wo and of w2. */
-    std::vector<float> feed_forward_hidden; /**< (feed_forward_size) output of w1. */
-    std::vector<float> feed_forward_gate;   /**< (feed_forward_size) output of w3. */
-    std::vector<float> attention_scores;    /**< (head_count * max_sequence_length). */
-    std::vector<float> logits;              /**< (vocab_size). */
-    /** (layer_count * max_sequence_length * kv_head_count * head_size), one flat buffer. */
-    std::vector<float> key_cache;
-    /** Same size and layout as key_cache. */
-    std::vector<float> value_cache;
+  std::vector<float> hidden;              /**< (embedding_size) the residual stream. */
+  std::vector<float> normalized;          /**< (embedding_size) hidden after RMSNorm. */
+  std::vector<float> query;               /**< (embedding_size) query of the current token. */
+  std::vector<float> attention_result;    /**< (embedding_size) attention, before Wo. */
+  std::vector<float> projection;          /**< (embedding_size) output of Wo and of w2. */
+  std::vector<float> feed_forward_hidden; /**< (feed_forward_size) output of w1. */
+  std::vector<float> feed_forward_gate;   /**< (feed_forward_size) output of w3. */
+  std::vector<float> attention_scores;    /**< (head_count * max_sequence_length). */
+  std::vector<float> logits;              /**< (vocab_size). */
+  /** (layer_count * max_sequence_length * kv_head_count * head_size), one flat buffer. */
+  std::vector<float> key_cache;
+  /** Same size and layout as key_cache. */
+  std::vector<float> value_cache;
 };
 
 /**

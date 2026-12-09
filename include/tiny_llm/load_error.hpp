@@ -21,14 +21,14 @@ namespace tiny_llm {
  * so `catch (const std::exception&)` also sees it.
  */
 class LoadError : public std::runtime_error {
-  public:
-    /**
-     * @brief Builds the error with its message.
-     * @param message What failed, without the path.
-     *
-     * `explicit`: a `std::string` never turns into a LoadError without writing LoadError.
-     */
-    explicit LoadError(const std::string& message) : std::runtime_error(message) {}
+public:
+  /**
+   * @brief Builds the error with its message.
+   * @param message What failed, without the path.
+   *
+   * `explicit`: a `std::string` never turns into a LoadError without writing LoadError.
+   */
+  explicit LoadError(const std::string& message) : std::runtime_error(message) {}
 };
 
 } // namespace tiny_llm

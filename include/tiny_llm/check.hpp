@@ -38,11 +38,11 @@
  * @endcode
  */
 #define TINY_LLM_CHECK(condition, message)                                                         \
-    do {                                                                                           \
-        if (!(condition)) {                                                                        \
-            ::tiny_llm::check_failed(#condition, (message), std::source_location::current());      \
-        }                                                                                          \
-    } while (0)
+  do {                                                                                             \
+    if (!(condition)) {                                                                            \
+      ::tiny_llm::check_failed(#condition, (message), std::source_location::current());            \
+    }                                                                                              \
+  } while (0)
 
 namespace tiny_llm {
 

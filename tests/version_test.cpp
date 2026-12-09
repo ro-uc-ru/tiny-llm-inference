@@ -8,5 +8,5 @@
  * and the sanitizers are linked in without complaint.
  */
 TEST(VersionTest, MatchesProjectVersion) {
-    EXPECT_EQ(tiny_llm::version(), "0.1.0");
+  EXPECT_EQ(tiny_llm::version(), "0.1.0");
 }

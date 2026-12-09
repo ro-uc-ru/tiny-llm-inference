@@ -21,14 +21,14 @@ inline constexpr std::size_t header_size_in_bytes = 7 * sizeof(std::int32_t);
  * `sizeof(Config)` is 64 bytes: seven `size_t` (56) and a `bool`, padded to a multiple of 8.
  */
 struct Config {
-    std::size_t embedding_size = 0;         /**< Width of each token vector (`dim` in llama2.c). */
-    std::size_t feed_forward_size = 0;      /**< Hidden width of the feed-forward network. */
-    std::size_t layer_count = 0;            /**< Number of transformer layers. */
-    std::size_t head_count = 0;             /**< Number of query heads. */
-    std::size_t kv_head_count = 0;          /**< Number of key/value heads (fewer with GQA). */
-    std::size_t vocab_size = 0;             /**< Number of tokens in the vocabulary. */
-    std::size_t max_sequence_length = 0;    /**< Longest sequence the model was trained for. */
-    bool shares_classifier_weights = false; /**< Classifier reuses the embedding table. */
+  std::size_t embedding_size = 0;         /**< Width of each token vector (`dim` in llama2.c). */
+  std::size_t feed_forward_size = 0;      /**< Hidden width of the feed-forward network. */
+  std::size_t layer_count = 0;            /**< Number of transformer layers. */
+  std::size_t head_count = 0;             /**< Number of query heads. */
+  std::size_t kv_head_count = 0;          /**< Number of key/value heads (fewer with GQA). */
+  std::size_t vocab_size = 0;             /**< Number of tokens in the vocabulary. */
+  std::size_t max_sequence_length = 0;    /**< Longest sequence the model was trained for. */
+  bool shares_classifier_weights = false; /**< Classifier reuses the embedding table. */
 };
 
 /**

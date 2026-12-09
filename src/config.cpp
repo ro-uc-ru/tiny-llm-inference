@@ -24,9 +24,9 @@ static_assert(std::endian::native == std::endian::little,
  * @return The raw field value.
  */
 std::int32_t read_int32(std::span<const std::byte> bytes, std::size_t offset) {
-    std::int32_t raw_value;
-    std::memcpy(&raw_value, bytes.data() + offset, sizeof raw_value);
-    return raw_value;
+  std::int32_t raw_value;
+  std::memcpy(&raw_value, bytes.data() + offset, sizeof raw_value);
+  return raw_value;
 }
 
 /**
@@ -40,44 +40,44 @@ std::int32_t read_int32(std::span<const std::byte> bytes, std::size_t offset) {
  * @throws LoadError If the value is zero or negative.
  */
 std::size_t to_positive_size(std::int32_t raw_value, const char* field_name) {
-    if (raw_value <= 0) {
-        throw LoadError(std::format("{} must be positive, got {}", field_name, raw_value));
-    }
-    return static_cast<std::size_t>(raw_value);
+  if (raw_value <= 0) {
+    throw LoadError(std::format("{} must be positive, got {}", field_name, raw_value));
+  }
+  return static_cast<std::size_t>(raw_value);
 }
 
 } // namespace
 
 Config parse_config(std::span<const std::byte> bytes) {
-    if (bytes.size() < header_size_in_bytes) {
-        throw LoadError(std::format("a llama2.c checkpoint header needs {} bytes, got {}",
-                                    header_size_in_bytes, bytes.size()));
-    }
+  if (bytes.size() < header_size_in_bytes) {
+    throw LoadError(std::format("a llama2.c checkpoint header needs {} bytes, got {}",
+                                header_size_in_bytes, bytes.size()));
+  }
 
-    Config config;
-    config.embedding_size = to_positive_size(read_int32(bytes, 0), "embedding_size");
-    config.feed_forward_size = to_positive_size(read_int32(bytes, 4), "feed_forward_size");
-    config.layer_count = to_positive_size(read_int32(bytes, 8), "layer_count");
-    config.head_count = to_positive_size(read_int32(bytes, 12), "head_count");
-    config.kv_head_count = to_positive_size(read_int32(bytes, 16), "kv_head_count");
-    // check if embedding size is % 0 with head count
-    if (config.embedding_size % config.head_count != 0) {
-        throw LoadError(std::format("embedding size {} is not divisible by head count {}",
-                                    config.embedding_size, config.head_count));
-    }
-    // each K/V head is shared by head_count / kv_head_count query heads (GQA
-    if (config.head_count % config.kv_head_count != 0) {
-        throw LoadError(std::format("head count of {} is not divisible by kv head count of {}",
-                                    config.head_count, config.kv_head_count));
-    }
-    const std::int32_t vocab_size_raw = read_int32(bytes, 20);
-    if (vocab_size_raw == 0 || vocab_size_raw == std::numeric_limits<std::int32_t>::min()) {
-        throw LoadError(std::format("vocab size {} is not a valid size", vocab_size_raw));
-    }
-    config.vocab_size = static_cast<std::size_t>(std::abs(vocab_size_raw));
-    config.max_sequence_length = to_positive_size(read_int32(bytes, 24), "max_sequence_length");
-    config.shares_classifier_weights = (vocab_size_raw > 0);
-    return config;
+  Config config;
+  config.embedding_size = to_positive_size(read_int32(bytes, 0), "embedding_size");
+  config.feed_forward_size = to_positive_size(read_int32(bytes, 4), "feed_forward_size");
+  config.layer_count = to_positive_size(read_int32(bytes, 8), "layer_count");
+  config.head_count = to_positive_size(read_int32(bytes, 12), "head_count");
+  config.kv_head_count = to_positive_size(read_int32(bytes, 16), "kv_head_count");
+  // check if embedding size is % 0 with head count
+  if (config.embedding_size % config.head_count != 0) {
+    throw LoadError(std::format("embedding size {} is not divisible by head count {}",
+                                config.embedding_size, config.head_count));
+  }
+  // each K/V head is shared by head_count / kv_head_count query heads (GQA
+  if (config.head_count % config.kv_head_count != 0) {
+    throw LoadError(std::format("head count of {} is not divisible by kv head count of {}",
+                                config.head_count, config.kv_head_count));
+  }
+  const std::int32_t vocab_size_raw = read_int32(bytes, 20);
+  if (vocab_size_raw == 0 || vocab_size_raw == std::numeric_limits<std::int32_t>::min()) {
+    throw LoadError(std::format("vocab size {} is not a valid size", vocab_size_raw));
+  }
+  config.vocab_size = static_cast<std::size_t>(std::abs(vocab_size_raw));
+  config.max_sequence_length = to_positive_size(read_int32(bytes, 24), "max_sequence_length");
+  config.shares_classifier_weights = (vocab_size_raw > 0);
+  return config;
 }
 
 } // namespace tiny_llm

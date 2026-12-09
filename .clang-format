@@ -1,9 +1,15 @@
-# Formatting is not a matter of taste once it is automatic: clangd applies this on save.
+# Formatting is not a matter of taste once it is automatic: the editor applies this on save,
+# with the same clang-format version as the CI (23.1.5).
 BasedOnStyle: LLVM
-IndentWidth: 4
+IndentWidth: 2 # 2 spaces per level, in every project of the plan
 ColumnLimit: 100
 PointerAlignment: Left # float* data, not float *data: the * belongs to the type
 AllowShortFunctionsOnASingleLine: Inline
+IndentCaseLabels: true # case one level inside its switch, its body one more
+# clang-format cannot put a #if at the level of the code around it; Leave keeps the indentation
+# written by hand. At file level directives stay at column 0; inside a function or a switch, at
+# the level of the code they wrap.
+IndentPPDirectives: Leave
 AllowShortIfStatementsOnASingleLine: Never
 AllowShortLoopsOnASingleLine: false
 InsertBraces: true # every if/for gets braces, even one-liners

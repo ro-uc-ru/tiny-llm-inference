@@ -15,13 +15,13 @@ namespace tiny_llm {
  * Only generation is supported: run.c's -m (mode) and -y (system prompt) are unknown flags.
  */
 struct Options {
-    std::filesystem::path checkpoint_path;                  /**< The first argument. */
-    std::filesystem::path tokenizer_path = "tokenizer.bin"; /**< -z */
-    float temperature = 1.0f; /**< -t; negative becomes 0, as in run.c. */
-    float top_p = 0.9f;       /**< -p; outside [0, 1] becomes 0.9, as in run.c. */
-    std::size_t steps = 256;  /**< -n; 0 or above the context means the whole context. */
-    std::uint64_t seed = 0;   /**< -s; 0 means take it from the clock, as run.c does. */
-    std::string prompt;       /**< -i; empty by default. */
+  std::filesystem::path checkpoint_path;                  /**< The first argument. */
+  std::filesystem::path tokenizer_path = "tokenizer.bin"; /**< -z */
+  float temperature = 1.0f; /**< -t; negative becomes 0, as in run.c. */
+  float top_p = 0.9f;       /**< -p; outside [0, 1] becomes 0.9, as in run.c. */
+  std::size_t steps = 256;  /**< -n; 0 or above the context means the whole context. */
+  std::uint64_t seed = 0;   /**< -s; 0 means take it from the clock, as run.c does. */
+  std::string prompt;       /**< -i; empty by default. */
 };
 
 /** @brief The usage line, printed after every usage error. */
