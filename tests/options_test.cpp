@@ -1,3 +1,4 @@
+#include <tiny_llm/kernels.hpp>
 #include <tiny_llm/options.hpp>
 
 #include <gtest/gtest.h>
@@ -164,6 +165,57 @@ TEST(ParseOptions, RejectsAFlagWithoutAValue) {
 TEST(ParseOptions, RejectsAnUnknownFlag) {
   // -m is run.c's mode flag, which this engine does not have.
   FakeArguments arguments{"tiny_llm", "model.bin", "-m", "chat"};
+  EXPECT_THROW(static_cast<void>(tiny_llm::parse_options(arguments.view())), std::invalid_argument);
+}
+
+// --- -k and parse_matmul_version (block 3, step 7) ------------------------------------------
+
+TEST(ParseMatmulVersion, ReadsBaseline) {
+  EXPECT_EQ(tiny_llm::parse_matmul_version("baseline"), tiny_llm::MatmulVersion::baseline);
+}
+
+#if defined(__ARM_NEON)
+TEST(ParseMatmulVersion, ReadsNeonAndParallel) {
+  EXPECT_EQ(tiny_llm::parse_matmul_version("neon"), tiny_llm::MatmulVersion::neon);
+  EXPECT_EQ(tiny_llm::parse_matmul_version("parallel"), tiny_llm::MatmulVersion::parallel);
+}
+#else
+/** @brief Without NEON, neon and parallel are a usage error, not a silent fall to baseline. */
+TEST(ParseMatmulVersion, RejectsNeonAndParallelWithoutNeon) {
+  EXPECT_THROW(static_cast<void>(tiny_llm::parse_matmul_version("neon")), std::invalid_argument);
+  EXPECT_THROW(static_cast<void>(tiny_llm::parse_matmul_version("parallel")),
+               std::invalid_argument);
+}
+#endif
+
+/** @brief Only the three names, written exactly: no other case, no empty text. */
+TEST(ParseMatmulVersion, RejectsUnknownNames) {
+  EXPECT_THROW(static_cast<void>(tiny_llm::parse_matmul_version("NEON")), std::invalid_argument);
+  EXPECT_THROW(static_cast<void>(tiny_llm::parse_matmul_version("fast")), std::invalid_argument);
+  EXPECT_THROW(static_cast<void>(tiny_llm::parse_matmul_version("")), std::invalid_argument);
+}
+
+TEST(ParseOptions, MatmulVersionDefaultsToBaseline) {
+  FakeArguments arguments{"tiny_llm", "model.bin"};
+  EXPECT_EQ(tiny_llm::parse_options(arguments.view()).matmul_version,
+            tiny_llm::MatmulVersion::baseline);
+}
+
+/** @brief The toy of the guide: "-k neon" reaches options.matmul_version (on ARM). */
+TEST(ParseOptions, ReadsTheMatmulVersion) {
+  #if defined(__ARM_NEON)
+  FakeArguments arguments{"tiny_llm", "model.bin", "-k", "neon"};
+  EXPECT_EQ(tiny_llm::parse_options(arguments.view()).matmul_version,
+            tiny_llm::MatmulVersion::neon);
+  #else
+  FakeArguments arguments{"tiny_llm", "model.bin", "-k", "baseline"};
+  EXPECT_EQ(tiny_llm::parse_options(arguments.view()).matmul_version,
+            tiny_llm::MatmulVersion::baseline);
+  #endif
+}
+
+TEST(ParseOptions, ABadMatmulVersionReachesTheCaller) {
+  FakeArguments arguments{"tiny_llm", "model.bin", "-k", "fast"};
   EXPECT_THROW(static_cast<void>(tiny_llm::parse_options(arguments.view())), std::invalid_argument);
 }
 

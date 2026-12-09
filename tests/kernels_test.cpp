@@ -5,6 +5,7 @@
 
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <vector>
 
 namespace {
@@ -200,6 +201,108 @@ TEST(KernelsDeathTest, MatmulRejectsWrongInputSize) {
   EXPECT_DEATH(tiny_llm::matmul(output, weights, input),
                "input has 3 values, weights has 2 columns");
 }
+
+// --- dispatch_matmul (block 3, step 7) -----------------------------------------------------
+
+/**
+ * @brief The versions this machine can run: baseline everywhere, neon and parallel only on ARM.
+ *
+ * parse_matmul_version never hands neon or parallel to dispatch_matmul on x86, so the tests ask
+ * only for what exists here; the x86 death test below covers the other case.
+ */
+const std::vector<tiny_llm::MatmulVersion> available_versions{
+    tiny_llm::MatmulVersion::baseline,
+  #if defined(__ARM_NEON)
+    tiny_llm::MatmulVersion::neon,
+    tiny_llm::MatmulVersion::parallel,
+  #endif
+};
+
+/**
+ * @brief The 3 × 2 toy of the guide by {2, -1}: (2 - 2, 6 - 4, 10 - 6) = {0, 2, 4}, with every
+ * version.
+ *
+ * With 2 columns dot_neon never fills its 16 lanes: everything goes through the tail, one by
+ * one, so the result is exact. SCOPED_TRACE names the version in the message of a failure.
+ */
+TEST(DispatchMatmul, EveryVersionGivesTheToyProduct) {
+  const tiny_llm::Tensor weights{matmul_weight_values, {3, 2}};
+  const std::vector<float> input{2.0F, -1.0F};
+
+  for (const tiny_llm::MatmulVersion version : available_versions) {
+    SCOPED_TRACE(static_cast<int>(version));
+    std::vector<float> output(3);
+
+    tiny_llm::dispatch_matmul(version, output, weights, input);
+
+    EXPECT_NEAR(output[0], 0.0F, tolerance);
+    EXPECT_NEAR(output[1], 2.0F, tolerance);
+    EXPECT_NEAR(output[2], 4.0F, tolerance);
+  }
+}
+
+/**
+ * @brief Rows of 37 columns: two whole turns of 16 in dot_neon and a tail of 5. Every version
+ * gives what baseline gives, within a tolerance.
+ *
+ * value[index] = (index % 7) / 7 - 0.5 and input[column] = (column % 5) / 5 - 0.5: signed,
+ * different from row to row, and exact in a float. The sums are taken in a different order,
+ * so the last bits may differ (block 3, step 5): EXPECT_NEAR, not EXPECT_EQ.
+ */
+TEST(DispatchMatmul, EveryVersionMatchesBaselineOnLongRows) {
+  constexpr std::size_t row_count = 10;
+  constexpr std::size_t column_count = 37;
+  std::vector<float> weight_values(row_count * column_count);
+  for (std::size_t index = 0; index < weight_values.size(); ++index) {
+    weight_values[index] = static_cast<float>(index % 7) / 7.0F - 0.5F;
+  }
+  std::vector<float> input(column_count);
+  for (std::size_t column = 0; column < column_count; ++column) {
+    input[column] = static_cast<float>(column % 5) / 5.0F - 0.5F;
+  }
+  const tiny_llm::Tensor weights{weight_values, {row_count, column_count}};
+
+  std::vector<float> baseline_output(row_count);
+  tiny_llm::matmul(baseline_output, weights, input);
+
+  for (const tiny_llm::MatmulVersion version : available_versions) {
+    SCOPED_TRACE(static_cast<int>(version));
+    std::vector<float> output(row_count);
+
+    tiny_llm::dispatch_matmul(version, output, weights, input);
+
+    for (std::size_t row = 0; row < row_count; ++row) {
+      EXPECT_NEAR(output[row], baseline_output[row], tolerance);
+    }
+  }
+}
+
+/** @brief dispatch_matmul keeps the contract of matmul: a wrong output size aborts. */
+TEST(DispatchMatmulDeathTest, RejectsWrongOutputSize) {
+  const tiny_llm::Tensor weights{matmul_weight_values, {3, 2}};
+  const std::vector<float> input{1.0F, 1.0F};
+  std::vector<float> output(2);
+
+  EXPECT_DEATH(tiny_llm::dispatch_matmul(tiny_llm::MatmulVersion::baseline, output, weights, input),
+               "output has 2 values, weights has 3 rows");
+}
+
+#if !defined(__ARM_NEON)
+/**
+ * @brief On a CPU without NEON, asking dispatch_matmul for neon or parallel is a bug: the
+ * command line never gets there, because parse_matmul_version rejects both first.
+ */
+TEST(DispatchMatmulDeathTest, NeonVersionsAbortWithoutNeon) {
+  const tiny_llm::Tensor weights{matmul_weight_values, {3, 2}};
+  const std::vector<float> input{1.0F, 1.0F};
+  std::vector<float> output(3);
+
+  EXPECT_DEATH(tiny_llm::dispatch_matmul(tiny_llm::MatmulVersion::neon, output, weights, input),
+               "needs NEON");
+  EXPECT_DEATH(tiny_llm::dispatch_matmul(tiny_llm::MatmulVersion::parallel, output, weights, input),
+               "needs NEON");
+}
+#endif
 
 /** @brief Maximum 3; e^-2, e^-1, e^0 over their sum 1.503215. */
 TEST(Kernels, Softmax) {

@@ -231,61 +231,6 @@ float dot_neon_1(std::span<const float> left, std::span<const float> right) {
   return sum;
 }
 
-float dot_neon(std::span<const float> left, std::span<const float> right) {
-  TINY_LLM_CHECK(left.size() == right.size(),
-                 std::format("left has {} values, right has {}", left.size(), right.size()));
-
-  const float* const left_values = left.data();
-  const float* const right_values = right.data();
-  const std::size_t size = left.size();
-
-  // 4 independent chains: no vfmaq_f32 of a turn waits for another of the same turn.
-  float32x4_t accumulator_0 = vdupq_n_f32(0.0F);
-  float32x4_t accumulator_1 = vdupq_n_f32(0.0F);
-  float32x4_t accumulator_2 = vdupq_n_f32(0.0F);
-  float32x4_t accumulator_3 = vdupq_n_f32(0.0F);
-
-  // Whole turns of 16: the last load of a turn reads index + 12 .. index + 15.
-  std::size_t index = 0;
-  for (; index + 16 <= size; index += 16) {
-    // Accumulator a takes elements index + 4a .. index + 4a + 3.
-    accumulator_0 =
-        vfmaq_f32(accumulator_0, vld1q_f32(left_values + index), vld1q_f32(right_values + index));
-    accumulator_1 = vfmaq_f32(accumulator_1, vld1q_f32(left_values + index + 4),
-                              vld1q_f32(right_values + index + 4));
-    accumulator_2 = vfmaq_f32(accumulator_2, vld1q_f32(left_values + index + 8),
-                              vld1q_f32(right_values + index + 8));
-    accumulator_3 = vfmaq_f32(accumulator_3, vld1q_f32(left_values + index + 12),
-                              vld1q_f32(right_values + index + 12));
-  }
-
-  // The 4 accumulators into one, in pairs: (0 + 1) + (2 + 3), lane by lane.
-  const float32x4_t accumulator_01 = vaddq_f32(accumulator_0, accumulator_1);
-  const float32x4_t accumulator_23 = vaddq_f32(accumulator_2, accumulator_3);
-  float sum = vaddvq_f32(vaddq_f32(accumulator_01, accumulator_23));
-
-  // The tail: the 0 to 15 elements the turns of 16 left behind.
-  for (; index < size; index++) {
-    sum += left_values[index] * right_values[index];
-  }
-  return sum;
-}
-
-void matmul_neon(std::span<float> output, const Tensor& weights, std::span<const float> input) {
-  // The same contract and messages as tiny_llm::matmul.
-  TINY_LLM_CHECK(
-      output.size() == weights.rows(),
-      std::format("output has {} values, weights has {} rows", output.size(), weights.rows()));
-  TINY_LLM_CHECK(
-      input.size() == weights.columns(),
-      std::format("input has {} values, weights has {} columns", input.size(), weights.columns()));
-
-  // One dot product per row, as in the engine; only the inner loop changes.
-  for (std::size_t row = 0; row < weights.rows(); row++) {
-    output[row] = dot_neon(weights.row(row), input);
-  }
-}
-
 float fma_chain_neon_16(std::size_t iteration_count) {
   constexpr std::size_t accumulator_count = 16;
   std::array<float32x4_t, accumulator_count> accumulators{};
@@ -308,22 +253,6 @@ float fma_chain_neon_16(std::size_t iteration_count) {
     total += vaddvq_f32(value);
   }
   return total;
-}
-
-void matmul_parallel(std::span<float> output, const Tensor& weights, std::span<const float> input) {
-  // The same contract and messages as matmul_neon, checked before the parallel region.
-  TINY_LLM_CHECK(
-      output.size() == weights.rows(),
-      std::format("output has {} values, weights has {} rows", output.size(), weights.rows()));
-  TINY_LLM_CHECK(
-      input.size() == weights.columns(),
-      std::format("input has {} values, weights has {} columns", input.size(), weights.columns()));
-
-  // Each row is one dot_neon, written by one thread: no two threads touch the same output.
-#pragma omp parallel for
-  for (std::size_t row = 0; row < weights.rows(); row++) {
-    output[row] = dot_neon(weights.row(row), input);
-  }
 }
 
 #endif // defined(__ARM_NEON)

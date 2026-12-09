@@ -224,21 +224,21 @@ std::vector<float> pattern_vector(std::size_t size, std::size_t period) {
 TEST(BenchKernels, DotNeonToyExampleTen) {
   const std::vector<float> left(10, 1.0F);
   const std::vector<float> right(10, 2.0F);
-  EXPECT_NEAR(tiny_llm::bench::dot_neon(left, right), 20.0F, tolerance);
+  EXPECT_NEAR(tiny_llm::dot_neon(left, right), 20.0F, tolerance);
 }
 
 /** @brief 16 ones against 16 twos = 32: exactly one turn, empty tail. */
 TEST(BenchKernels, DotNeonSixteenHasNoTail) {
   const std::vector<float> left(16, 1.0F);
   const std::vector<float> right(16, 2.0F);
-  EXPECT_NEAR(tiny_llm::bench::dot_neon(left, right), 32.0F, tolerance);
+  EXPECT_NEAR(tiny_llm::dot_neon(left, right), 32.0F, tolerance);
 }
 
 /** @brief 17 ones against 17 twos = 34: one turn (32) and a tail of one element (2). */
 TEST(BenchKernels, DotNeonSeventeenHasTailOfOne) {
   const std::vector<float> left(17, 1.0F);
   const std::vector<float> right(17, 2.0F);
-  EXPECT_NEAR(tiny_llm::bench::dot_neon(left, right), 34.0F, tolerance);
+  EXPECT_NEAR(tiny_llm::dot_neon(left, right), 34.0F, tolerance);
 }
 
 /** @brief 2048 values against a scalar loop written here; the order changes, hence 1e-3. */
@@ -253,14 +253,14 @@ TEST(BenchKernels, DotNeonMatchesScalarLoopAt2048) {
     reference += static_cast<double>(left[index]) * static_cast<double>(right[index]);
   }
 
-  EXPECT_NEAR(tiny_llm::bench::dot_neon(left, right), reference, 1e-3);
+  EXPECT_NEAR(tiny_llm::dot_neon(left, right), reference, 1e-3);
 }
 
 /** @brief Spans of different sizes are a bug in the caller: the check aborts. */
 TEST(BenchKernelsDeathTest, DotNeonRejectsDifferentSizes) {
   const std::vector<float> left(10, 1.0F);
   const std::vector<float> right(9, 2.0F);
-  EXPECT_DEATH(static_cast<void>(tiny_llm::bench::dot_neon(left, right)), "left has 10 values");
+  EXPECT_DEATH(static_cast<void>(tiny_llm::dot_neon(left, right)), "left has 10 values");
 }
 
 /** @brief matmul_neon against the engine's tiny_llm::matmul on a 2 × 17 Tensor. */
@@ -273,7 +273,7 @@ TEST(BenchKernels, MatmulNeonMatchesEngineMatmul) {
   std::vector<float> engine_output(2);
   std::vector<float> neon_output(2);
   tiny_llm::matmul(engine_output, weights, input);
-  tiny_llm::bench::matmul_neon(neon_output, weights, input);
+  tiny_llm::matmul_neon(neon_output, weights, input);
 
   for (std::size_t row = 0; row < 2; row++) {
     EXPECT_NEAR(neon_output[row], engine_output[row], tolerance) << "row " << row;
@@ -287,7 +287,7 @@ TEST(BenchKernelsDeathTest, MatmulNeonRejectsWrongOutputSize) {
   const std::vector<float> input(17, 1.0F);
   std::vector<float> output(3);
 
-  EXPECT_DEATH(tiny_llm::bench::matmul_neon(output, weights, input),
+  EXPECT_DEATH(tiny_llm::matmul_neon(output, weights, input),
                "output has 3 values, weights has 2 rows");
 }
 
@@ -312,8 +312,8 @@ TEST(BenchKernels, MatmulParallelMatchesMatmulNeonOnTenRows) {
 
   std::vector<float> neon_output(10);
   std::vector<float> parallel_output(10);
-  tiny_llm::bench::matmul_neon(neon_output, weights, input);
-  tiny_llm::bench::matmul_parallel(parallel_output, weights, input);
+  tiny_llm::matmul_neon(neon_output, weights, input);
+  tiny_llm::matmul_parallel(parallel_output, weights, input);
 
   // EXPECT_EQ, not EXPECT_NEAR: same rows, same order of the sums, so the same bits.
   for (std::size_t row = 0; row < 10; row++) {
@@ -330,8 +330,8 @@ TEST(BenchKernels, MatmulParallelMatchesMatmulNeonAt2048) {
 
   std::vector<float> neon_output(size);
   std::vector<float> parallel_output(size);
-  tiny_llm::bench::matmul_neon(neon_output, weights, input);
-  tiny_llm::bench::matmul_parallel(parallel_output, weights, input);
+  tiny_llm::matmul_neon(neon_output, weights, input);
+  tiny_llm::matmul_parallel(parallel_output, weights, input);
 
   for (std::size_t row = 0; row < size; row++) {
     EXPECT_EQ(parallel_output[row], neon_output[row]) << "row " << row;
@@ -345,7 +345,7 @@ TEST(BenchKernelsDeathTest, MatmulParallelRejectsWrongOutputSize) {
   const std::vector<float> input(17, 1.0F);
   std::vector<float> output(3);
 
-  EXPECT_DEATH(tiny_llm::bench::matmul_parallel(output, weights, input),
+  EXPECT_DEATH(tiny_llm::matmul_parallel(output, weights, input),
                "output has 3 values, weights has 2 rows");
 }
 #endif // defined(__ARM_NEON)

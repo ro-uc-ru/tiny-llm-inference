@@ -8,9 +8,11 @@
 
 namespace tiny_llm {
 
-Transformer::Transformer(const std::filesystem::path& checkpoint_path)
+Transformer::Transformer(const std::filesystem::path& checkpoint_path, MatmulVersion matmul_version)
     : file_{checkpoint_path}, config_{parse_config(file_.bytes())},
-      weights_{map_weights(file_.bytes(), config_)}, state_{make_run_state(config_)} {}
+      weights_{map_weights(file_.bytes(), config_)}, state_{make_run_state(config_)},
+      // Last, as it is declared last; a plain copy, it cannot throw.
+      matmul_version_{matmul_version} {}
 
 std::size_t Transformer::cache_offset(std::size_t layer, std::size_t position) const noexcept {
   TINY_LLM_CHECK(
@@ -59,9 +61,11 @@ std::span<const float> Transformer::forward(std::size_t token, std::size_t posit
     const std::size_t offset = cache_offset(layer, position);
     const std::span<float> key = key_cache.subspan(offset, kv_size);
     const std::span<float> value = value_cache.subspan(offset, kv_size);
-    matmul(state_.query, weights_.query_projection[layer], state_.normalized);
-    matmul(key, weights_.key_projection[layer], state_.normalized);
-    matmul(value, weights_.value_projection[layer], state_.normalized);
+    // Every matmul of the forward pass goes through dispatch_matmul: the version chosen with -k.
+    dispatch_matmul(matmul_version_, state_.query, weights_.query_projection[layer],
+                    state_.normalized);
+    dispatch_matmul(matmul_version_, key, weights_.key_projection[layer], state_.normalized);
+    dispatch_matmul(matmul_version_, value, weights_.value_projection[layer], state_.normalized);
 
     // RoPE turns the query and the new key by the angle of this position. The value is
     // not turned. The keys of earlier positions were turned when they were written.
@@ -88,21 +92,25 @@ std::span<const float> Transformer::forward(std::size_t token, std::size_t posit
     }
 
     // Mix the heads with Wo and add the result to the residual stream.
-    matmul(state_.projection, weights_.attention_output[layer], state_.attention_result);
+    dispatch_matmul(matmul_version_, state_.projection, weights_.attention_output[layer],
+                    state_.attention_result);
     add_in_place(state_.hidden, state_.projection);
 
     // 4b. Feed-forward network: w2 · (silu(w1 · x) * (w3 · x)), with x = RMSNorm(hidden).
     rmsnorm(state_.normalized, state_.hidden, weights_.ffn_norm[layer].data());
-    matmul(state_.feed_forward_hidden, weights_.feed_forward_hidden[layer], state_.normalized);
-    matmul(state_.feed_forward_gate, weights_.feed_forward_gate[layer], state_.normalized);
+    dispatch_matmul(matmul_version_, state_.feed_forward_hidden,
+                    weights_.feed_forward_hidden[layer], state_.normalized);
+    dispatch_matmul(matmul_version_, state_.feed_forward_gate, weights_.feed_forward_gate[layer],
+                    state_.normalized);
     swiglu(state_.feed_forward_hidden, state_.feed_forward_gate);
-    matmul(state_.projection, weights_.feed_forward_output[layer], state_.feed_forward_hidden);
+    dispatch_matmul(matmul_version_, state_.projection, weights_.feed_forward_output[layer],
+                    state_.feed_forward_hidden);
     add_in_place(state_.hidden, state_.projection);
   }
 
   // 5. Final RMSNorm and the classifier: one score per token of the vocabulary.
   rmsnorm(state_.normalized, state_.hidden, weights_.final_norm.data());
-  matmul(state_.logits, weights_.classifier, state_.normalized);
+  dispatch_matmul(matmul_version_, state_.logits, weights_.classifier, state_.normalized);
 
   // A read-only view of state_.logits: valid until the next call overwrites it.
   return state_.logits;

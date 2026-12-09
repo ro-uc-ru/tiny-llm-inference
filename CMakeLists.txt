@@ -90,7 +90,9 @@ target_include_directories(tiny_llm PUBLIC include)
 # PRIVATE: only version.cpp needs to know the number; it is not part of the API.
 target_compile_definitions(tiny_llm PRIVATE TINY_LLM_VERSION="${PROJECT_VERSION}")
 
-target_link_libraries(tiny_llm PRIVATE tiny_llm_warnings)
+# PRIVATE: matmul_parallel uses OpenMP inside kernels.cpp; it is how the library is built, not
+# part of its interface. A static library still passes the runtime on to whoever links it.
+target_link_libraries(tiny_llm PRIVATE OpenMP::OpenMP_CXX tiny_llm_warnings)
 
 # --- The command-line program -------------------------------------------------------------
 
@@ -102,8 +104,8 @@ target_link_libraries(tiny_llm_cli PRIVATE tiny_llm tiny_llm_warnings)
 
 # --- The benchmark bench --------------------------------------------------------------------
 
-# The bench kernels (triad, and the matmul versions of later steps) are a small library of
-# their own, so that both the bench program and the tests can link them. Their headers are
+# The bench kernels (triad, the FMA chains, the square matmuls; the NEON and parallel matvecs
+# moved to the engine in block 3, step 7) are a small library of their own, so that both the bench program and the tests can link them. Their headers are
 # included as "bench/kernels.hpp", hence the repository root as include directory.
 add_library(tiny_llm_bench_kernels bench/kernels.cpp)
 target_include_directories(tiny_llm_bench_kernels PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

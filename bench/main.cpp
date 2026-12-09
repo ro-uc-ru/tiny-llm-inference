@@ -252,9 +252,8 @@ int run_neon() {
                            },
                            repetitions));
 
-  report("matmul_neon",
-         tiny_llm::bench::mean_seconds(
-             [&] { tiny_llm::bench::matmul_neon(output, weights, input); }, repetitions));
+  report("matmul_neon", tiny_llm::bench::mean_seconds(
+                            [&] { tiny_llm::matmul_neon(output, weights, input); }, repetitions));
   return 0;
 }
 
@@ -279,9 +278,9 @@ int report_threads(std::size_t rows, std::size_t columns) {
   std::vector<float> parallel_output(rows);
 
   const double neon_seconds = tiny_llm::bench::mean_seconds(
-      [&] { tiny_llm::bench::matmul_neon(neon_output, weights, input); }, repetitions);
+      [&] { tiny_llm::matmul_neon(neon_output, weights, input); }, repetitions);
   const double parallel_seconds = tiny_llm::bench::mean_seconds(
-      [&] { tiny_llm::bench::matmul_parallel(parallel_output, weights, input); }, repetitions);
+      [&] { tiny_llm::matmul_parallel(parallel_output, weights, input); }, repetitions);
 
   // Same rows, same order of the sums: any difference is a bug, not rounding.
   for (std::size_t row = 0; row < rows; row++) {

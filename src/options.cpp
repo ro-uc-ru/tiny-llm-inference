@@ -59,12 +59,34 @@ std::uint64_t parse_count(std::string_view flag, const std::string& text) {
 }
 
 /**
+ * @brief Compares `text` with the three names, as parse_options compares the flags.
+ *
+ * @param text The value of -k.
+ * @return The version `text` names.
+ * @throws std::invalid_argument If `text` names no version, or neon or parallel without NEON.
+ */
+MatmulVersion parse_matmul_version(std::string_view text) {
+  if (text == "baseline") {
+    return MatmulVersion::baseline;
+  }
+  #if defined(__ARM_NEON)
+  if (text == "neon") {
+    return MatmulVersion::neon;
+  }
+  if (text == "parallel") {
+    return MatmulVersion::parallel;
+  }
+  #endif
+  throw std::invalid_argument(std::format("unknown matmul version {}", text));
+}
+
+/**
  * @brief The checkpoint, then flag and value pairs, then run.c's two corrections.
  *
  * @param arguments The whole argv, program name included.
  * @return The options, with run.c's defaults for every flag not given.
  * @throws std::invalid_argument On a missing checkpoint, an unknown flag, a flag without a
- *                               value or a badly written number.
+ *                               value, a badly written number or an unknown matmul version.
  * @throws std::out_of_range     On a number too large for its type.
  */
 Options parse_options(std::span<char*> arguments) {
@@ -94,6 +116,8 @@ Options parse_options(std::span<char*> arguments) {
       options.seed = parse_count(flag, value);
     } else if (flag == "-i") {
       options.prompt = value;
+    } else if (flag == "-k") {
+      options.matmul_version = parse_matmul_version(value);
     } else if (flag == "-z") {
       options.tokenizer_path = value;
     } else {

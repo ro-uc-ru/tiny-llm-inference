@@ -1,5 +1,7 @@
 #pragma once
 
+#include <tiny_llm/kernels.hpp>
+
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -13,6 +15,7 @@ namespace tiny_llm {
  * @brief Command-line options, with the flags and defaults of llama2.c's run.c.
  *
  * Only generation is supported: run.c's -m (mode) and -y (system prompt) are unknown flags.
+ * -k (the matmul version) is this engine's own; run.c has no such flag.
  */
 struct Options {
   std::filesystem::path checkpoint_path;                  /**< The first argument. */
@@ -22,12 +25,13 @@ struct Options {
   std::size_t steps = 256;  /**< -n; 0 or above the context means the whole context. */
   std::uint64_t seed = 0;   /**< -s; 0 means take it from the clock, as run.c does. */
   std::string prompt;       /**< -i; empty by default. */
+  MatmulVersion matmul_version = MatmulVersion::baseline; /**< -k baseline|neon|parallel */
 };
 
 /** @brief The usage line, printed after every usage error. */
 inline constexpr std::string_view usage =
     "usage: tiny_llm <checkpoint.bin> [-t temperature] [-p top_p] [-n steps] [-s seed] "
-    "[-i prompt] [-z tokenizer.bin]";
+    "[-i prompt] [-z tokenizer.bin] [-k baseline|neon|parallel]";
 
 /**
  * @brief Reads a whole float, rejecting trailing characters ("0.9x").
@@ -58,8 +62,18 @@ inline constexpr std::string_view usage =
 [[nodiscard]] std::uint64_t parse_count(std::string_view flag, const std::string& text);
 
 /**
+ * @brief Reads the value of -k: the name of a matmul version, written exactly.
+ *
+ * @param text "baseline", "neon" or "parallel".
+ * @return The version `text` names.
+ * @throws std::invalid_argument If `text` is none of the three, or names neon or parallel on a
+ *                               CPU without NEON: a usage error, which main turns into exit 2.
+ */
+[[nodiscard]] MatmulVersion parse_matmul_version(std::string_view text);
+
+/**
  * @brief Parses `tiny_llm <checkpoint> [-t temperature] [-p top_p] [-n steps] [-s seed]
- * [-i prompt] [-z tokenizer]`.
+ * [-i prompt] [-z tokenizer] [-k matmul version]`.
  *
  * After the checkpoint, arguments come in pairs: a flag and its value. A flag given twice
  * keeps the last value, as in run.c. Applies run.c's two corrections at the end: a negative
@@ -71,7 +85,7 @@ inline constexpr std::string_view usage =
  * @param arguments The whole argv, program name included.
  * @return The options, with run.c's defaults for every flag not given.
  * @throws std::invalid_argument On a missing checkpoint, an unknown flag, a flag without a
- *                               value or a badly written number.
+ *                               value, a badly written number or an unknown matmul version.
  * @throws std::out_of_range     On a number too large for its type.
  */
 [[nodiscard]] Options parse_options(std::span<char*> arguments);

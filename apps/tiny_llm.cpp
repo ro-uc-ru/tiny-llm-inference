@@ -143,7 +143,7 @@ int main(int argument_count, char** arguments) {
     // The Tokenizer and the Sampler need vocab_size, which only the checkpoint knows, so the
     // Transformer goes first. All three live until the end of the try, and are destroyed in
     // reverse order.
-    tiny_llm::Transformer transformer{options.checkpoint_path};
+    tiny_llm::Transformer transformer{options.checkpoint_path, options.matmul_version};
     const tiny_llm::Tokenizer tokenizer{options.tokenizer_path, transformer.config().vocab_size};
     tiny_llm::Sampler sampler{transformer.config().vocab_size, options.temperature, options.top_p,
                               options.seed};

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <tiny_llm/config.hpp>
+#include <tiny_llm/kernels.hpp>
 #include <tiny_llm/mapped_file.hpp>
 #include <tiny_llm/run_state.hpp>
 #include <tiny_llm/weights.hpp>
@@ -27,9 +28,12 @@ public:
    * Members are built in declaration order; if one throws, those already built are destroyed.
    *
    * @param checkpoint_path Path to a llama2.c `.bin` checkpoint.
+   * @param matmul_version  Which matmul forward() calls. The default lives only here, in the
+   *                        declaration: `Transformer{path}` means baseline.
    * @throws LoadError If the file cannot be mapped or does not match its header.
    */
-  explicit Transformer(const std::filesystem::path& checkpoint_path);
+  explicit Transformer(const std::filesystem::path& checkpoint_path,
+                       MatmulVersion matmul_version = MatmulVersion::baseline);
 
   /** @brief The model hyperparameters, valid while the Transformer lives. */
   [[nodiscard]] const Config& config() const noexcept { return config_; }
@@ -53,6 +57,7 @@ private:
   Config config_;   /**< Copy of the header, parsed from file_. */
   Weights weights_; /**< Views into file_; owns no data. */
   RunState state_;  /**< Owns every buffer the forward pass writes. */
+  MatmulVersion matmul_version_; /**< Which matmul forward() calls; set once, in the constructor. */
 
   /**
    * @brief Where the key of `layer` at `position` starts in key_cache (and its value in

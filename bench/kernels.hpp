@@ -1,7 +1,5 @@
 #pragma once
 
-#include <tiny_llm/tensor.hpp>
-
 #include <cstddef>
 #include <span>
 #include <vector>
@@ -126,30 +124,6 @@ void matmul_ikj(std::span<float> result, std::span<const float> left, std::span<
 [[nodiscard]] float dot_neon_1(std::span<const float> left, std::span<const float> right);
 
 /**
- * @brief Dot product with NEON, 4 independent accumulators of 4 lanes: 16 floats per turn.
- *
- * The accumulators are added together at the end, then their lanes; the last `size % 16`
- * elements are added one by one. The two spans must have the same size (checked).
- *
- * @param left The first vector.
- * @param right The second vector.
- * @return The sum of left[index] * right[index], in a different order than a plain loop.
- */
-[[nodiscard]] float dot_neon(std::span<const float> left, std::span<const float> right);
-
-/**
- * @brief output[row] = dot_neon(weights.row(row), input), for every row of weights.
- *
- * The same contract as tiny_llm::matmul: output has weights.rows() values and input has
- * weights.columns() (both checked).
- *
- * @param output Where the result is written, one value per row.
- * @param weights The matrix, a view of rows × columns floats.
- * @param input The vector, one value per column.
- */
-void matmul_neon(std::span<float> output, const Tensor& weights, std::span<const float> input);
-
-/**
  * @brief fma_chain_16 with NEON: 16 independent accumulators of 4 lanes, summed at the end.
  *
  * Every lane starts at its accumulator's number (1 to 16) and runs the same FMA as the scalar
@@ -160,19 +134,6 @@ void matmul_neon(std::span<float> output, const Tensor& weights, std::span<const
  * @return The sum of every lane of every accumulator.
  */
 [[nodiscard]] float fma_chain_neon_16(std::size_t iteration_count);
-
-/**
- * @brief matmul_neon with the rows split among OpenMP threads.
- *
- * Each row is computed by one thread, in the same order as matmul_neon, so the output is the
- * same bit for bit whatever the thread count (OMP_NUM_THREADS). Same contract as matmul_neon
- * (checked).
- *
- * @param output Where the result is written, one value per row.
- * @param weights The matrix, a view of rows × columns floats.
- * @param input The vector, one value per column.
- */
-void matmul_parallel(std::span<float> output, const Tensor& weights, std::span<const float> input);
 
 #endif // defined(__ARM_NEON)
 
