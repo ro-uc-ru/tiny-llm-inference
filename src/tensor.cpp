@@ -20,9 +20,9 @@ namespace tiny_llm {
  */
 Tensor::Tensor(std::span<const float> data, std::array<std::size_t, 2> shape)
     : data_(data), rows_(shape[0]), columns_(shape[1]) {
-    TINY_LLM_CHECK(rows_ * columns_ == data_.size(),
-                   std::format("shape {}x{} needs {} values, got {}", rows_, columns_,
-                               rows_ * columns_, data_.size()));
+  TINY_LLM_CHECK(rows_ * columns_ == data_.size(),
+                 std::format("shape {}x{} needs {} values, got {}", rows_, columns_,
+                             rows_ * columns_, data_.size()));
 }
 /**
  * @brief One value, with both indices checked.
@@ -36,10 +36,10 @@ Tensor::Tensor(std::span<const float> data, std::array<std::size_t, 2> shape)
  * @return The value at `data[row * columns() + column]`.
  */
 float Tensor::at(std::size_t row, std::size_t column) const {
-    TINY_LLM_CHECK(row < rows_, std::format("row {} out of range, rows: {}", row, rows_));
-    TINY_LLM_CHECK(column < columns_,
-                   std::format("column {} out of range, columns: {}", column, columns_));
-    return data_[row * columns_ + column];
+  TINY_LLM_CHECK(row < rows_, std::format("row {} out of range, rows: {}", row, rows_));
+  TINY_LLM_CHECK(column < columns_,
+                 std::format("column {} out of range, columns: {}", column, columns_));
+  return data_[row * columns_ + column];
 }
 
 /**
@@ -53,10 +53,10 @@ float Tensor::at(std::size_t row, std::size_t column) const {
  * @return The `columns()` values of that row, viewing the same memory as the Tensor.
  */
 std::span<const float> Tensor::row(std::size_t index) const {
-    TINY_LLM_CHECK(index < rows_, std::format("row {} out of range, rows: {}", index, rows_));
-    // Offset and count are in floats, relative to data_[0]: the file header was skipped by
-    // whoever sliced the span, not here.
-    return data_.subspan(index * columns_, columns_);
+  TINY_LLM_CHECK(index < rows_, std::format("row {} out of range, rows: {}", index, rows_));
+  // Offset and count are in floats, relative to data_[0]: the file header was skipped by
+  // whoever sliced the span, not here.
+  return data_.subspan(index * columns_, columns_);
 }
 
 } // namespace tiny_llm

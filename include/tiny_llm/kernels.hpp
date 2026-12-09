@@ -15,6 +15,19 @@ namespace tiny_llm {
 inline constexpr float rmsnorm_epsilon = 1e-5f;
 
 /**
+ * @brief Which matrix-vector product the forward pass uses, chosen with -k on the command line.
+ *
+ * The three values exist on every CPU; parse_matmul_version rejects neon and parallel where
+ * there is no NEON, so the forward pass never asks for them there.
+ */
+enum class MatmulVersion {
+  baseline, /**< matmul: the scalar loop of block 2. */
+  neon,     /**< matmul_neon: NEON with 4 accumulators, one core. ARM only. */
+  parallel, /**< matmul_parallel: matmul_neon with the rows split among OpenMP threads. ARM only.
+             */
+};
+
+/**
  * @brief Adds `addend` to `accumulator`, element by element: the residual connection.
  *
  * `accumulator[index] += addend[index]` for every index. The forward pass uses it as
@@ -136,5 +149,63 @@ void rotate_rope(std::span<float> vector, std::size_t position, std::size_t head
 void attend(std::span<float> output, std::span<const float> query, std::span<const float> keys,
             std::span<const float> values, std::span<float> scores, std::size_t position_count,
             std::size_t kv_stride);
+
+/**
+ * @brief Calls the matmul of `version`: `output = weights · input`, the same contract as matmul.
+ *
+ * A switch with one case per value and no default, so that -Wswitch flags it when a version is
+ * added. Asking for neon or parallel on a CPU without NEON is a bug in the caller
+ * (parse_matmul_version already rejects them) and aborts with TINY_LLM_CHECK.
+ *
+ * @param version Which matmul to call.
+ * @param output Overwritten with the product; `weights.rows()` values.
+ * @param weights The matrix, row-major; not modified.
+ * @param input The vector; `weights.columns()` values, not modified.
+ */
+void dispatch_matmul(MatmulVersion version, std::span<float> output, const Tensor& weights,
+                     std::span<const float> input);
+
+// NEON exists only on ARM; the Linux CI also runs on x86, where <arm_neon.h> does not exist.
+// Moved here from the bench in block 3, step 7, so that the forward pass can call them.
+#if defined(__ARM_NEON)
+
+/**
+ * @brief Dot product with NEON, 4 independent accumulators of 4 lanes: 16 floats per turn.
+ *
+ * The accumulators are added together at the end, then their lanes; the last `size % 16`
+ * elements are added one by one. The two spans must have the same size (checked).
+ *
+ * @param left The first vector.
+ * @param right The second vector.
+ * @return The sum of left[index] * right[index], in a different order than a plain loop.
+ */
+[[nodiscard]] float dot_neon(std::span<const float> left, std::span<const float> right);
+
+/**
+ * @brief output[row] = dot_neon(weights.row(row), input), for every row of weights.
+ *
+ * The same contract as matmul: output has weights.rows() values and input has
+ * weights.columns() (both checked).
+ *
+ * @param output Where the result is written, one value per row.
+ * @param weights The matrix, a view of rows × columns floats.
+ * @param input The vector, one value per column.
+ */
+void matmul_neon(std::span<float> output, const Tensor& weights, std::span<const float> input);
+
+/**
+ * @brief matmul_neon with the rows split among OpenMP threads.
+ *
+ * Each row is computed by one thread, in the same order as matmul_neon, so the output is the
+ * same bit for bit whatever the thread count (OMP_NUM_THREADS). Same contract as matmul_neon
+ * (checked).
+ *
+ * @param output Where the result is written, one value per row.
+ * @param weights The matrix, a view of rows × columns floats.
+ * @param input The vector, one value per column.
+ */
+void matmul_parallel(std::span<float> output, const Tensor& weights, std::span<const float> input);
+
+#endif // defined(__ARM_NEON)
 
 } // namespace tiny_llm

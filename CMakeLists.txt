@@ -37,6 +37,20 @@ if(ENGINE_SANITIZE)
     add_link_options(-fsanitize=address,undefined)
 endif()
 
+# --- OpenMP -------------------------------------------------------------------------------
+
+# OpenMP splits loops among threads with `#pragma omp`. It is required everywhere, CI
+# included: without it gcc warns about every such pragma (-Wunknown-pragmas), which -Werror
+# turns into an error, and the threaded code would never run under the tests.
+#
+# Apple Clang understands OpenMP but has no runtime of its own: tell FindOpenMP where
+# Homebrew's libomp lives. On Linux the runtime is in the system paths (gcc brings libgomp;
+# clang needs the libomp-18-dev package).
+if(APPLE AND NOT DEFINED OpenMP_ROOT)
+    set(OpenMP_ROOT /opt/homebrew/opt/libomp)
+endif()
+find_package(OpenMP REQUIRED)
+
 # --- Warning policy -----------------------------------------------------------------------
 
 # An INTERFACE library has no sources: it only carries properties. Linking it gives a
@@ -76,7 +90,9 @@ target_include_directories(tiny_llm PUBLIC include)
 # PRIVATE: only version.cpp needs to know the number; it is not part of the API.
 target_compile_definitions(tiny_llm PRIVATE TINY_LLM_VERSION="${PROJECT_VERSION}")
 
-target_link_libraries(tiny_llm PRIVATE tiny_llm_warnings)
+# PRIVATE: matmul_parallel uses OpenMP inside kernels.cpp; it is how the library is built, not
+# part of its interface. A static library still passes the runtime on to whoever links it.
+target_link_libraries(tiny_llm PRIVATE OpenMP::OpenMP_CXX tiny_llm_warnings)
 
 # --- The command-line program -------------------------------------------------------------
 
@@ -85,6 +101,24 @@ target_link_libraries(tiny_llm PRIVATE tiny_llm_warnings)
 add_executable(tiny_llm_cli apps/tiny_llm.cpp)
 set_target_properties(tiny_llm_cli PROPERTIES OUTPUT_NAME tiny_llm)
 target_link_libraries(tiny_llm_cli PRIVATE tiny_llm tiny_llm_warnings)
+
+# --- The benchmark bench --------------------------------------------------------------------
+
+# The bench kernels (triad, the FMA chains, the square matmuls; the NEON and parallel matvecs
+# moved to the engine in block 3, step 7) are a small library of their own, so that both the bench program and the tests can link them. Their headers are
+# included as "bench/kernels.hpp", hence the repository root as include directory.
+add_library(tiny_llm_bench_kernels bench/kernels.cpp)
+target_include_directories(tiny_llm_bench_kernels PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+# OpenMP::OpenMP_CXX compiles nothing: it carries the flag that turns the pragmas on and the
+# runtime library. PRIVATE: how kernels.cpp is compiled is not part of its interface.
+target_link_libraries(tiny_llm_bench_kernels
+    PUBLIC tiny_llm
+    PRIVATE OpenMP::OpenMP_CXX tiny_llm_warnings)
+
+# Measure only with the release preset: under debug-asan it would measure the sanitizers.
+# The bench links OpenMP itself because main.cpp calls omp_get_max_threads().
+add_executable(tiny_llm_bench bench/main.cpp bench/harness.cpp)
+target_link_libraries(tiny_llm_bench PRIVATE tiny_llm_bench_kernels OpenMP::OpenMP_CXX tiny_llm_warnings)
 
 # --- Tests --------------------------------------------------------------------------------
 
@@ -115,10 +149,11 @@ if(ENGINE_BUILD_TESTS)
         tests/transformer_test.cpp
         tests/sampler_test.cpp
         tests/tokenizer_test.cpp
-        tests/options_test.cpp)
+        tests/options_test.cpp
+        tests/bench_kernels_test.cpp)
 
     # gtest_main provides main(); the test files only hold TEST(...) blocks.
-    target_link_libraries(tiny_llm_tests PRIVATE tiny_llm tiny_llm_warnings GTest::gtest_main)
+    target_link_libraries(tiny_llm_tests PRIVATE tiny_llm tiny_llm_bench_kernels tiny_llm_warnings GTest::gtest_main)
 
     # Asks the test binary for its list of tests after building it, so ctest sees each
     # TEST(...) as a separate test instead of one big executable.

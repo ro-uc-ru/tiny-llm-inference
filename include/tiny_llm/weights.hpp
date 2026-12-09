@@ -18,18 +18,18 @@ namespace tiny_llm {
  * Transformer) must outlive it.
  */
 struct Weights {
-    Tensor token_embedding;                  /**< (vocab_size, embedding_size). */
-    std::vector<Tensor> attention_norm;      /**< (embedding_size, 1), one per layer. */
-    std::vector<Tensor> query_projection;    /**< (head_count * head_size, embedding_size). */
-    std::vector<Tensor> key_projection;      /**< (kv_head_count * head_size, embedding_size). */
-    std::vector<Tensor> value_projection;    /**< (kv_head_count * head_size, embedding_size). */
-    std::vector<Tensor> attention_output;    /**< (embedding_size, embedding_size). */
-    std::vector<Tensor> ffn_norm;            /**< (embedding_size, 1). */
-    std::vector<Tensor> feed_forward_hidden; /**< w1: (feed_forward_size, embedding_size). */
-    std::vector<Tensor> feed_forward_output; /**< w2: (embedding_size, feed_forward_size). */
-    std::vector<Tensor> feed_forward_gate;   /**< w3: (feed_forward_size, embedding_size). */
-    Tensor final_norm;                       /**< (embedding_size, 1). */
-    Tensor classifier; /**< (vocab_size, embedding_size); may view token_embedding's data. */
+  Tensor token_embedding;                  /**< (vocab_size, embedding_size). */
+  std::vector<Tensor> attention_norm;      /**< (embedding_size, 1), one per layer. */
+  std::vector<Tensor> query_projection;    /**< (head_count * head_size, embedding_size). */
+  std::vector<Tensor> key_projection;      /**< (kv_head_count * head_size, embedding_size). */
+  std::vector<Tensor> value_projection;    /**< (kv_head_count * head_size, embedding_size). */
+  std::vector<Tensor> attention_output;    /**< (embedding_size, embedding_size). */
+  std::vector<Tensor> ffn_norm;            /**< (embedding_size, 1). */
+  std::vector<Tensor> feed_forward_hidden; /**< w1: (feed_forward_size, embedding_size). */
+  std::vector<Tensor> feed_forward_output; /**< w2: (embedding_size, feed_forward_size). */
+  std::vector<Tensor> feed_forward_gate;   /**< w3: (feed_forward_size, embedding_size). */
+  Tensor final_norm;                       /**< (embedding_size, 1). */
+  Tensor classifier; /**< (vocab_size, embedding_size); may view token_embedding's data. */
 };
 
 /**
