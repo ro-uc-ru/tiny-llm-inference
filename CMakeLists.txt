@@ -22,6 +22,11 @@ set(CMAKE_CXX_EXTENSIONS OFF)        # -std=c++23, not -std=gnu++23
 # which is what clangd reads to give the same diagnostics as the compiler.
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+# The project uses no C++20 modules. Without this, CMake scans every .cpp for them when the
+# compiler is gcc 14 with C++23, and writes gcc-only flags (-fmodules-ts, -fmodule-mapper,
+# -fdeps-format) into compile_commands.json, which clangd rejects. Apple Clang never scans.
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
+
 # --- Options (set from CMakePresets.json, or -D on the command line) ----------------------
 
 option(ENGINE_SANITIZE "Build everything with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
