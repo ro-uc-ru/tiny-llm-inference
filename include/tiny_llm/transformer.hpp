@@ -3,11 +3,13 @@
 #include <tiny_llm/config.hpp>
 #include <tiny_llm/kernels.hpp>
 #include <tiny_llm/mapped_file.hpp>
+#include <tiny_llm/quantized.hpp>
 #include <tiny_llm/run_state.hpp>
 #include <tiny_llm/weights.hpp>
 
 #include <cstddef>
 #include <filesystem>
+#include <optional>
 #include <span>
 
 namespace tiny_llm {
@@ -30,10 +32,13 @@ public:
    * @param checkpoint_path Path to a llama2.c `.bin` checkpoint.
    * @param matmul_version  Which matmul forward() calls. The default lives only here, in the
    *                        declaration: `Transformer{path}` means baseline.
+   * @param weight_format   fp32 multiplies the mapped weights; int8 quantizes them here, once,
+   *                        into quantized_weights_.
    * @throws LoadError If the file cannot be mapped or does not match its header.
    */
   explicit Transformer(const std::filesystem::path& checkpoint_path,
-                       MatmulVersion matmul_version = MatmulVersion::baseline);
+                       MatmulVersion matmul_version = MatmulVersion::baseline,
+                       WeightFormat weight_format = WeightFormat::fp32);
 
   /** @brief The model hyperparameters, valid while the Transformer lives. */
   [[nodiscard]] const Config& config() const noexcept { return config_; }
@@ -58,6 +63,11 @@ private:
   Weights weights_; /**< Views into file_; owns no data. */
   RunState state_;  /**< Owns every buffer the forward pass writes. */
   MatmulVersion matmul_version_; /**< Which matmul forward() calls; set once, in the constructor. */
+  std::optional<QuantizedWeights> quantized_weights_; /**< Filled with -q int8; ≈ 1.1 GB for
+                                                         TinyLlama. Built from weights_, so declared
+                                                         after it. Empty in fp32. */
+  Int8Tensor quantized_activation_; /**< The input of each int8 matmul, quantized; reused every
+                                         token. */
 
   /**
    * @brief Where the key of `layer` at `position` starts in key_cache (and its value in

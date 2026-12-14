@@ -36,9 +36,11 @@ jobs:
             runner: ubuntu-24.04-arm
             c_compiler: gcc-14
             cxx_compiler: g++-14
+            cxx_flags: -march=armv8.2-a+dotprod
     env:
       CC: ${{ matrix.c_compiler }}
       CXX: ${{ matrix.cxx_compiler }}
+      CXXFLAGS: ${{ matrix.cxx_flags }}
     steps:
       - name: Check out the repository
         uses: actions/checkout@v7
@@ -56,6 +58,7 @@ jobs:
           cmake --version
           ninja --version
           $CXX --version
+          echo | $CXX $CXXFLAGS -dM -E -x c++ - | grep -E '__ARM_NEON |__ARM_FEATURE_DOTPROD' || true
 
       - name: Configure
         run: cmake --preset debug-asan

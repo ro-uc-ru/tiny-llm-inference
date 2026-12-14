@@ -228,3 +228,26 @@ TEST(ParseOptions, ABadNumberReachesTheCaller) {
 }
 
 } // namespace
+
+// --- Block 4, step 4: -q.
+
+/** @brief "fp32" and "int8" are read; the default of Options is fp32. */
+TEST(ParseWeightFormat, ReadsFp32AndInt8) {
+  EXPECT_EQ(tiny_llm::parse_weight_format("fp32"), tiny_llm::WeightFormat::fp32);
+  EXPECT_EQ(tiny_llm::parse_weight_format("int8"), tiny_llm::WeightFormat::int8);
+  EXPECT_EQ(tiny_llm::Options{}.weight_format, tiny_llm::WeightFormat::fp32);
+}
+
+/** @brief "int4", "INT8" and "" throw std::invalid_argument. */
+TEST(ParseWeightFormat, RejectsUnknownNames) {
+  for (const char* name : {"int4", "INT8", ""}) {
+    EXPECT_THROW(static_cast<void>(tiny_llm::parse_weight_format(name)), std::invalid_argument)
+        << name;
+  }
+}
+
+/** @brief -q int8 reaches Options::weight_format. */
+TEST(ParseOptions, ReadsTheWeightFormat) {
+  FakeArguments arguments{"tiny_llm", "model.bin", "-q", "int8"};
+  EXPECT_EQ(tiny_llm::parse_options(arguments.view()).weight_format, tiny_llm::WeightFormat::int8);
+}

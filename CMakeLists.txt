@@ -83,6 +83,7 @@ add_library(tiny_llm
     src/tensor.cpp
     src/weights.cpp
     src/kernels.cpp
+    src/quantized.cpp
     src/run_state.cpp
     src/transformer.cpp
     src/sampler.cpp

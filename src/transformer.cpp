@@ -8,11 +8,20 @@
 
 namespace tiny_llm {
 
-Transformer::Transformer(const std::filesystem::path& checkpoint_path, MatmulVersion matmul_version)
+Transformer::Transformer(const std::filesystem::path& checkpoint_path, MatmulVersion matmul_version,
+                         WeightFormat weight_format)
     : file_{checkpoint_path}, config_{parse_config(file_.bytes())},
       weights_{map_weights(file_.bytes(), config_)}, state_{make_run_state(config_)},
-      // Last, as it is declared last; a plain copy, it cannot throw.
-      matmul_version_{matmul_version} {}
+      matmul_version_{matmul_version} {
+  // quantized_weights_ starts empty: fp32 needs nothing more.
+  if (weight_format == WeightFormat::int8) {
+    quantized_weights_ = quantize_weights(weights_);
+    // The longest activation is the input of feed_forward_output: after this, no token
+    // allocates.
+    quantized_activation_.values.reserve(config_.feed_forward_size);
+    quantized_activation_.scales.reserve(config_.feed_forward_size / 64);
+  }
+}
 
 std::size_t Transformer::cache_offset(std::size_t layer, std::size_t position) const noexcept {
   TINY_LLM_CHECK(
@@ -62,10 +71,21 @@ std::span<const float> Transformer::forward(std::size_t token, std::size_t posit
     const std::span<float> key = key_cache.subspan(offset, kv_size);
     const std::span<float> value = value_cache.subspan(offset, kv_size);
     // Every matmul of the forward pass goes through dispatch_matmul: the version chosen with -k.
-    dispatch_matmul(matmul_version_, state_.query, weights_.query_projection[layer],
-                    state_.normalized);
-    dispatch_matmul(matmul_version_, key, weights_.key_projection[layer], state_.normalized);
-    dispatch_matmul(matmul_version_, value, weights_.value_projection[layer], state_.normalized);
+    // With -q int8, each input is quantized once and shared by the matrices that read it.
+    if (quantized_weights_) {
+      quantize_activation<64>(state_.normalized, quantized_activation_);
+      dispatch_matmul(matmul_version_, state_.query, quantized_weights_->query_projection[layer],
+                      quantized_activation_);
+      dispatch_matmul(matmul_version_, key, quantized_weights_->key_projection[layer],
+                      quantized_activation_);
+      dispatch_matmul(matmul_version_, value, quantized_weights_->value_projection[layer],
+                      quantized_activation_);
+    } else {
+      dispatch_matmul(matmul_version_, state_.query, weights_.query_projection[layer],
+                      state_.normalized);
+      dispatch_matmul(matmul_version_, key, weights_.key_projection[layer], state_.normalized);
+      dispatch_matmul(matmul_version_, value, weights_.value_projection[layer], state_.normalized);
+    }
 
     // RoPE turns the query and the new key by the angle of this position. The value is
     // not turned. The keys of earlier positions were turned when they were written.
@@ -92,25 +112,51 @@ std::span<const float> Transformer::forward(std::size_t token, std::size_t posit
     }
 
     // Mix the heads with Wo and add the result to the residual stream.
-    dispatch_matmul(matmul_version_, state_.projection, weights_.attention_output[layer],
-                    state_.attention_result);
+    if (quantized_weights_) {
+      quantize_activation<64>(state_.attention_result, quantized_activation_);
+      dispatch_matmul(matmul_version_, state_.projection,
+                      quantized_weights_->attention_output[layer], quantized_activation_);
+    } else {
+      dispatch_matmul(matmul_version_, state_.projection, weights_.attention_output[layer],
+                      state_.attention_result);
+    }
     add_in_place(state_.hidden, state_.projection);
 
     // 4b. Feed-forward network: w2 · (silu(w1 · x) * (w3 · x)), with x = RMSNorm(hidden).
     rmsnorm(state_.normalized, state_.hidden, weights_.ffn_norm[layer].data());
-    dispatch_matmul(matmul_version_, state_.feed_forward_hidden,
-                    weights_.feed_forward_hidden[layer], state_.normalized);
-    dispatch_matmul(matmul_version_, state_.feed_forward_gate, weights_.feed_forward_gate[layer],
-                    state_.normalized);
+    if (quantized_weights_) {
+      quantize_activation<64>(state_.normalized, quantized_activation_);
+      dispatch_matmul(matmul_version_, state_.feed_forward_hidden,
+                      quantized_weights_->feed_forward_hidden[layer], quantized_activation_);
+      dispatch_matmul(matmul_version_, state_.feed_forward_gate,
+                      quantized_weights_->feed_forward_gate[layer], quantized_activation_);
+    } else {
+      dispatch_matmul(matmul_version_, state_.feed_forward_hidden,
+                      weights_.feed_forward_hidden[layer], state_.normalized);
+      dispatch_matmul(matmul_version_, state_.feed_forward_gate, weights_.feed_forward_gate[layer],
+                      state_.normalized);
+    }
     swiglu(state_.feed_forward_hidden, state_.feed_forward_gate);
-    dispatch_matmul(matmul_version_, state_.projection, weights_.feed_forward_output[layer],
-                    state_.feed_forward_hidden);
+    if (quantized_weights_) {
+      quantize_activation<64>(state_.feed_forward_hidden, quantized_activation_);
+      dispatch_matmul(matmul_version_, state_.projection,
+                      quantized_weights_->feed_forward_output[layer], quantized_activation_);
+    } else {
+      dispatch_matmul(matmul_version_, state_.projection, weights_.feed_forward_output[layer],
+                      state_.feed_forward_hidden);
+    }
     add_in_place(state_.hidden, state_.projection);
   }
 
   // 5. Final RMSNorm and the classifier: one score per token of the vocabulary.
   rmsnorm(state_.normalized, state_.hidden, weights_.final_norm.data());
-  dispatch_matmul(matmul_version_, state_.logits, weights_.classifier, state_.normalized);
+  if (quantized_weights_) {
+    quantize_activation<64>(state_.normalized, quantized_activation_);
+    dispatch_matmul(matmul_version_, state_.logits, quantized_weights_->classifier,
+                    quantized_activation_);
+  } else {
+    dispatch_matmul(matmul_version_, state_.logits, weights_.classifier, state_.normalized);
+  }
 
   // A read-only view of state_.logits: valid until the next call overwrites it.
   return state_.logits;

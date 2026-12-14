@@ -80,13 +80,25 @@ MatmulVersion parse_matmul_version(std::string_view text) {
   throw std::invalid_argument(std::format("unknown matmul version {}", text));
 }
 
+WeightFormat parse_weight_format(std::string_view text) {
+  if (text == "fp32") {
+    return WeightFormat::fp32;
+  }
+  if (text == "int8") {
+    return WeightFormat::int8;
+  }
+  throw std::invalid_argument(std::format("unknown weight format {}", text));
+}
+
 /**
  * @brief The checkpoint, then flag and value pairs, then run.c's two corrections.
  *
  * @param arguments The whole argv, program name included.
  * @return The options, with run.c's defaults for every flag not given.
  * @throws std::invalid_argument On a missing checkpoint, an unknown flag, a flag without a
- *                               value, a badly written number or an unknown matmul version.
+ *                               value, a badly written number, an unknown matmul version or
+ *                               weight format, or -q int8 with neon or parallel without
+ *                               dotprod.
  * @throws std::out_of_range     On a number too large for its type.
  */
 Options parse_options(std::span<char*> arguments) {
@@ -120,10 +132,20 @@ Options parse_options(std::span<char*> arguments) {
       options.matmul_version = parse_matmul_version(value);
     } else if (flag == "-z") {
       options.tokenizer_path = value;
+    } else if (flag == "-q") {
+      options.weight_format = parse_weight_format(value);
     } else {
       throw std::invalid_argument{std::format("unknown flag {}", flag)};
     }
   }
+
+  // int8 with neon or parallel needs vdotq_s32 (dotprod), which some ARM builds lack.
+  #if !defined(__ARM_FEATURE_DOTPROD)
+  if (options.weight_format == WeightFormat::int8 &&
+      options.matmul_version != MatmulVersion::baseline) {
+    throw std::invalid_argument{"-q int8 with -k neon or parallel needs dotprod"};
+  }
+  #endif
 
   // run.c's corrections, so that the same command line samples the same way.
   if (options.temperature < 0.0f) {
