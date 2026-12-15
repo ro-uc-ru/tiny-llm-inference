@@ -132,6 +132,15 @@ TEST(ParseOptions, EveryFlagFillsItsField) {
   EXPECT_EQ(options.tokenizer_path.string(), "other.bin");
 }
 
+/** @brief -l fills logits_path; without -l, it stays empty and no file is written. */
+TEST(ParseOptions, LogitsFlagFillsLogitsPath) {
+  FakeArguments with_flag{"tiny_llm", "model.bin", "-l", "logits.bin"};
+  EXPECT_EQ(tiny_llm::parse_options(with_flag.view()).logits_path.string(), "logits.bin");
+
+  FakeArguments without_flag{"tiny_llm", "model.bin"};
+  EXPECT_TRUE(tiny_llm::parse_options(without_flag.view()).logits_path.empty());
+}
+
 TEST(ParseOptions, AFlagGivenTwiceKeepsTheLastValue) {
   FakeArguments arguments{"tiny_llm", "model.bin", "-n", "5", "-n", "7"};
   EXPECT_EQ(tiny_llm::parse_options(arguments.view()).steps, 7U);
@@ -228,3 +237,26 @@ TEST(ParseOptions, ABadNumberReachesTheCaller) {
 }
 
 } // namespace
+
+// --- Block 4, step 4: -q.
+
+/** @brief "fp32" and "int8" are read; the default of Options is fp32. */
+TEST(ParseWeightFormat, ReadsFp32AndInt8) {
+  EXPECT_EQ(tiny_llm::parse_weight_format("fp32"), tiny_llm::WeightFormat::fp32);
+  EXPECT_EQ(tiny_llm::parse_weight_format("int8"), tiny_llm::WeightFormat::int8);
+  EXPECT_EQ(tiny_llm::Options{}.weight_format, tiny_llm::WeightFormat::fp32);
+}
+
+/** @brief "int4", "INT8" and "" throw std::invalid_argument. */
+TEST(ParseWeightFormat, RejectsUnknownNames) {
+  for (const char* name : {"int4", "INT8", ""}) {
+    EXPECT_THROW(static_cast<void>(tiny_llm::parse_weight_format(name)), std::invalid_argument)
+        << name;
+  }
+}
+
+/** @brief -q int8 reaches Options::weight_format. */
+TEST(ParseOptions, ReadsTheWeightFormat) {
+  FakeArguments arguments{"tiny_llm", "model.bin", "-q", "int8"};
+  EXPECT_EQ(tiny_llm::parse_options(arguments.view()).weight_format, tiny_llm::WeightFormat::int8);
+}

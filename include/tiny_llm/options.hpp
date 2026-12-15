@@ -1,6 +1,7 @@
 #pragma once
 
 #include <tiny_llm/kernels.hpp>
+#include <tiny_llm/quantized.hpp> // WeightFormat
 
 #include <cstddef>
 #include <cstdint>
@@ -26,12 +27,15 @@ struct Options {
   std::uint64_t seed = 0;   /**< -s; 0 means take it from the clock, as run.c does. */
   std::string prompt;       /**< -i; empty by default. */
   MatmulVersion matmul_version = MatmulVersion::baseline; /**< -k baseline|neon|parallel */
+  WeightFormat weight_format = WeightFormat::fp32;        /**< -q fp32|int8 */
+  std::filesystem::path logits_path;                      /**< -l; empty means no logits file. */
 };
 
 /** @brief The usage line, printed after every usage error. */
 inline constexpr std::string_view usage =
     "usage: tiny_llm <checkpoint.bin> [-t temperature] [-p top_p] [-n steps] [-s seed] "
-    "[-i prompt] [-z tokenizer.bin] [-k baseline|neon|parallel]";
+    "[-i prompt] [-z tokenizer.bin] [-k baseline|neon|parallel] [-q fp32|int8] "
+    "[-l logits.bin]";
 
 /**
  * @brief Reads a whole float, rejecting trailing characters ("0.9x").
@@ -72,8 +76,18 @@ inline constexpr std::string_view usage =
 [[nodiscard]] MatmulVersion parse_matmul_version(std::string_view text);
 
 /**
+ * @brief Reads the value of -q: the name of a weight format, written exactly.
+ *
+ * @param text "fp32" or "int8".
+ * @return The format `text` names.
+ * @throws std::invalid_argument If `text` is neither: a usage error, which main turns into
+ *                               exit 2.
+ */
+[[nodiscard]] WeightFormat parse_weight_format(std::string_view text);
+
+/**
  * @brief Parses `tiny_llm <checkpoint> [-t temperature] [-p top_p] [-n steps] [-s seed]
- * [-i prompt] [-z tokenizer] [-k matmul version]`.
+ * [-i prompt] [-z tokenizer] [-k matmul version] [-q weight format] [-l logits file]`.
  *
  * After the checkpoint, arguments come in pairs: a flag and its value. A flag given twice
  * keeps the last value, as in run.c. Applies run.c's two corrections at the end: a negative
@@ -85,7 +99,9 @@ inline constexpr std::string_view usage =
  * @param arguments The whole argv, program name included.
  * @return The options, with run.c's defaults for every flag not given.
  * @throws std::invalid_argument On a missing checkpoint, an unknown flag, a flag without a
- *                               value, a badly written number or an unknown matmul version.
+ *                               value, a badly written number, an unknown matmul version or
+ *                               weight format, or -q int8 with neon or parallel without
+ *                               dotprod.
  * @throws std::out_of_range     On a number too large for its type.
  */
 [[nodiscard]] Options parse_options(std::span<char*> arguments);

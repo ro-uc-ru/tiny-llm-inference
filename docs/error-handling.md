@@ -53,6 +53,11 @@ throw tiny_llm::LoadError(std::format("a llama2.c checkpoint header needs {} byt
   bytes). The caller that knows the path adds it.
 - **Thrown only at the loading boundary**, never in the hot path.
 - **Tested with** `EXPECT_THROW(statement, tiny_llm::LoadError)`.
+- **One exception to the loading boundary: the logits file of `-l`.** Not being able to open it
+  or write to it (a missing directory, a full disk) is an environment error too, so it is a
+  `LoadError` with the path, thrown when opening and after each record. Ignoring it would leave a
+  short file that the quality script reads without noticing. It reuses `LoadError` because it is
+  the engine's one environment exception; a new class for one case would be more noise than help.
 
 ## Where errors are caught
 
@@ -68,7 +73,7 @@ $ echo $?
 | Exit code | Meaning |
 | --- | --- |
 | 0 | Success |
-| 1 | `LoadError`: the file could not be loaded |
+| 1 | `LoadError`: a file could not be loaded, or the logits file (`-l`) could not be written |
 | 2 | Usage error: wrong arguments |
 | 134 | `SIGABRT`: a check failed (a bug) or an unexpected exception reached `std::terminate` |
 

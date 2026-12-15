@@ -83,6 +83,7 @@ add_library(tiny_llm
     src/tensor.cpp
     src/weights.cpp
     src/kernels.cpp
+    src/quantized.cpp
     src/run_state.cpp
     src/transformer.cpp
     src/sampler.cpp
@@ -155,7 +156,8 @@ if(ENGINE_BUILD_TESTS)
         tests/sampler_test.cpp
         tests/tokenizer_test.cpp
         tests/options_test.cpp
-        tests/bench_kernels_test.cpp)
+        tests/bench_kernels_test.cpp
+        tests/quantized_test.cpp)
 
     # gtest_main provides main(); the test files only hold TEST(...) blocks.
     target_link_libraries(tiny_llm_tests PRIVATE tiny_llm tiny_llm_bench_kernels tiny_llm_warnings GTest::gtest_main)
