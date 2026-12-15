@@ -134,6 +134,8 @@ Options parse_options(std::span<char*> arguments) {
       options.tokenizer_path = value;
     } else if (flag == "-q") {
       options.weight_format = parse_weight_format(value);
+    } else if (flag == "-l") {
+      options.logits_path = value;
     } else {
       throw std::invalid_argument{std::format("unknown flag {}", flag)};
     }

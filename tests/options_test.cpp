@@ -132,6 +132,15 @@ TEST(ParseOptions, EveryFlagFillsItsField) {
   EXPECT_EQ(options.tokenizer_path.string(), "other.bin");
 }
 
+/** @brief -l fills logits_path; without -l, it stays empty and no file is written. */
+TEST(ParseOptions, LogitsFlagFillsLogitsPath) {
+  FakeArguments with_flag{"tiny_llm", "model.bin", "-l", "logits.bin"};
+  EXPECT_EQ(tiny_llm::parse_options(with_flag.view()).logits_path.string(), "logits.bin");
+
+  FakeArguments without_flag{"tiny_llm", "model.bin"};
+  EXPECT_TRUE(tiny_llm::parse_options(without_flag.view()).logits_path.empty());
+}
+
 TEST(ParseOptions, AFlagGivenTwiceKeepsTheLastValue) {
   FakeArguments arguments{"tiny_llm", "model.bin", "-n", "5", "-n", "7"};
   EXPECT_EQ(tiny_llm::parse_options(arguments.view()).steps, 7U);

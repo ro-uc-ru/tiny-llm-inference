@@ -28,12 +28,14 @@ struct Options {
   std::string prompt;       /**< -i; empty by default. */
   MatmulVersion matmul_version = MatmulVersion::baseline; /**< -k baseline|neon|parallel */
   WeightFormat weight_format = WeightFormat::fp32;        /**< -q fp32|int8 */
+  std::filesystem::path logits_path;                      /**< -l; empty means no logits file. */
 };
 
 /** @brief The usage line, printed after every usage error. */
 inline constexpr std::string_view usage =
     "usage: tiny_llm <checkpoint.bin> [-t temperature] [-p top_p] [-n steps] [-s seed] "
-    "[-i prompt] [-z tokenizer.bin] [-k baseline|neon|parallel] [-q fp32|int8]";
+    "[-i prompt] [-z tokenizer.bin] [-k baseline|neon|parallel] [-q fp32|int8] "
+    "[-l logits.bin]";
 
 /**
  * @brief Reads a whole float, rejecting trailing characters ("0.9x").
@@ -85,7 +87,7 @@ inline constexpr std::string_view usage =
 
 /**
  * @brief Parses `tiny_llm <checkpoint> [-t temperature] [-p top_p] [-n steps] [-s seed]
- * [-i prompt] [-z tokenizer] [-k matmul version] [-q weight format]`.
+ * [-i prompt] [-z tokenizer] [-k matmul version] [-q weight format] [-l logits file]`.
  *
  * After the checkpoint, arguments come in pairs: a flag and its value. A flag given twice
  * keeps the last value, as in run.c. Applies run.c's two corrections at the end: a negative
