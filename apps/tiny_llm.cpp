@@ -23,7 +23,7 @@
 
 namespace {
 
-/** @brief Exit code for a badly written command line, as in the paso 0 main. */
+/** @brief Exit code for a badly written command line. */
 constexpr int usage_error_exit_code = 2;
 
 /**
