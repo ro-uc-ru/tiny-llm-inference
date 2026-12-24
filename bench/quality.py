@@ -295,12 +295,12 @@ def measure_prompt(
 
 def print_tables(model: str, results: list[PromptResult]) -> None:
     """One row per prompt, then the summary, both in Markdown."""
-    print(f"\n### {model}: fp32 frente a int8, temperatura 0\n")
-    print("| Entrada | Tokens iguales | Top-1 | Dif. máx. | Dif. media | Posiciones |")
+    print(f"\n### {model}: fp32 against int8, temperature 0\n")
+    print("| Prompt | Equal tokens | Top-1 | Max diff. | Mean diff. | Positions |")
     print("| --- | --- | --- | --- | --- | --- |")
     for result in results:
         print(
-            f"| {result.prompt} | {result.equal_tokens} de {result.generated_tokens} "
+            f"| {result.prompt} | {result.equal_tokens} of {result.generated_tokens} "
             f"| {result.top1_agreement:.3f} | {result.max_difference:.3f} "
             f"| {result.mean_difference:.4f} | {result.compared_positions} |"
         )
@@ -311,28 +311,28 @@ def print_tables(model: str, results: list[PromptResult]) -> None:
         result.equal_tokens >= min(SAME_TEXT_TOKENS, result.generated_tokens)
         for result in results
     )
-    print("\n| Medida | Media | Peor |")
+    print("\n| Measure | Mean | Worst |")
     print("| --- | --- | --- |")
     print(
-        f"| Tokens iguales hasta divergir | {equal_tokens.mean():.1f} | {equal_tokens.min()} |"
+        f"| Equal tokens before diverging | {equal_tokens.mean():.1f} | {equal_tokens.min()} |"
     )
-    print(f"| Top-1 con la entrada fija | {top1.mean():.4f} | {top1.min():.4f} |")
+    print(f"| Top-1 agreement, fixed input | {top1.mean():.4f} | {top1.min():.4f} |")
     print(
-        f"| Dif. de logits máxima | {np.mean([r.max_difference for r in results]):.3f} "
+        f"| Largest logit difference | {np.mean([r.max_difference for r in results]):.3f} "
         f"| {max(r.max_difference for r in results):.3f} |"
     )
     print(
-        f"| Dif. de logits media | {np.mean([r.mean_difference for r in results]):.4f} "
+        f"| Mean logit difference | {np.mean([r.mean_difference for r in results]):.4f} "
         f"| {max(r.mean_difference for r in results):.4f} |"
     )
     print(
-        f"\nMismo texto en los primeros {SAME_TEXT_TOKENS} tokens: {same_text} de {len(results)}"
+        f"\nSame text in the first {SAME_TEXT_TOKENS} tokens: {same_text} of {len(results)}"
     )
 
     diverged = [result for result in results if result.divergence is not None]
     if diverged:
         # The point of the guide's toy example: int8 changes the text where fp32 hesitates.
-        print("\n| Entrada | Tras | fp32: primero y segundo | Margen | int8 elige |")
+        print("\n| Prompt | After | fp32: first and second | Margin | int8 picks |")
         print("| --- | --- | --- | --- | --- |")
         for result in sorted(diverged, key=lambda result: result.equal_tokens):
             found = result.divergence
@@ -349,13 +349,13 @@ def print_tables(model: str, results: list[PromptResult]) -> None:
         assert divergence is not None
         margin = divergence.fp32_first[1] - divergence.fp32_second[1]
         print(
-            f"\nDivergencia más temprana: «{earliest.prompt}», tras {earliest.equal_tokens} tokens"
+            f"\nEarliest divergence: '{earliest.prompt}', after {earliest.equal_tokens} tokens"
         )
-        print(f"  contexto: …{divergence.context!r}")
+        print(f"  context: …{divergence.context!r}")
         print(
             f"  fp32: {divergence.fp32_first[0]!r} {divergence.fp32_first[1]:.3f}, "
-            f"segundo {divergence.fp32_second[0]!r} {divergence.fp32_second[1]:.3f} "
-            f"(margen {margin:.3f})"
+            f"second {divergence.fp32_second[0]!r} {divergence.fp32_second[1]:.3f} "
+            f"(margin {margin:.3f})"
         )
         print(f"  int8: {divergence.int8_first[0]!r} {divergence.int8_first[1]:.3f}")
 
